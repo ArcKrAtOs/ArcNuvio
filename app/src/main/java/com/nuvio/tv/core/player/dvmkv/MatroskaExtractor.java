@@ -61,6 +61,7 @@ import androidx.media3.extractor.text.SubtitleParser;
 import androidx.media3.extractor.text.SubtitleTranscodingExtractorOutput;
 import com.google.common.collect.ImmutableList;
 import com.nuvio.tv.core.player.DolbyVisionBaseLayerColor;
+import com.nuvio.tv.core.player.FlacMaxInputSizeUtil;
 import com.nuvio.tv.core.util.TtffTrace;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -4560,7 +4561,11 @@ public class MatroskaExtractor implements Extractor {
           break;
         case CODEC_ID_FLAC:
           mimeType = MimeTypes.AUDIO_FLAC;
-          initializationData = Collections.singletonList(getCodecPrivate(codecId));
+          byte[] flacCodecPrivate = getCodecPrivate(codecId);
+          initializationData = Collections.singletonList(flacCodecPrivate);
+          maxInputSize =
+              FlacMaxInputSizeUtil.computeMaxInputSizeFromCodecPrivate(
+                  flacCodecPrivate, channelCount, audioBitDepth);
           break;
         case CODEC_ID_ACM:
           mimeType = MimeTypes.AUDIO_RAW;
