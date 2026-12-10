@@ -115,13 +115,15 @@ internal fun RatingPanel(
     val current = state.rating
     var value by remember { mutableIntStateOf(current?.roundToInt()?.coerceIn(0, TrackingRatings.MAX) ?: 0) }
     val saving = viewModel.isSaving(media)
-    val provider = state.provider?.let { trackingProviderName(it) }.orEmpty()
+    val providers = (listOfNotNull(state.provider) + state.mirrors)
+        .map { trackingProviderName(it) }
+        .joinToString(", ")
     val starsFocusRequester = remember { FocusRequester() }
     val canSave = !saving && value > 0 && value.toDouble() != current
 
     // The write can take a while on a bad connection; the page's message reports how it ended.
     fun submit(rating: Int?) {
-        if (viewModel.rate(media, rating, state.provider)) onFinished()
+        if (viewModel.rate(media, rating)) onFinished()
     }
 
     LaunchedEffect(Unit) {
@@ -142,7 +144,7 @@ internal fun RatingPanel(
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = stringResource(R.string.rating_syncs_to, provider),
+            text = stringResource(R.string.rating_syncs_to, providers),
             style = MaterialTheme.typography.bodySmall,
             color = NuvioTheme.colors.TextTertiary,
             textAlign = TextAlign.Center

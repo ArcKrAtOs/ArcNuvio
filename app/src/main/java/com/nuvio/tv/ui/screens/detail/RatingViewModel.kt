@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 data class RatingResult(
     val saved: Boolean,
     val removed: Boolean,
-    val provider: TrackingProviderId?
+    val failed: List<TrackingProviderId>
 )
 
 @HiltViewModel
@@ -50,18 +50,17 @@ class RatingViewModel @Inject constructor(
     /** False when a write for [media] is still running; that one finishes first. */
     fun rate(
         media: TrackingMediaReference,
-        rating: Int?,
-        provider: TrackingProviderId?
+        rating: Int?
     ): Boolean {
         if (media in saving) return false
         saving += media
         viewModelScope.launch {
-            val saved = try {
+            val write = try {
                 ratings.rate(media, rating)
             } finally {
                 saving -= media
             }
-            _results.emit(RatingResult(saved = saved, removed = rating == null, provider = provider))
+            _results.emit(RatingResult(saved = write.saved, removed = rating == null, failed = write.failed))
         }
         return true
     }

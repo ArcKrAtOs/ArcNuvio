@@ -304,7 +304,8 @@ internal fun TrackingSettingsContent(
             restoreFocusTarget = TrackingFocusTarget.RATINGS
             showRatingSourceDialog = true
         },
-        onRateAfterWatchingChange = trackingViewModel::setRateAfterWatching
+        onRateAfterWatchingChange = trackingViewModel::setRateAfterWatching,
+        onRateOnAllServicesChange = trackingViewModel::setRateOnAllServices
     )
 
     when (activeProvider) {
@@ -716,7 +717,8 @@ internal fun TrackingSettingsOverview(
     onMdbListLibraryListsClick: () -> Unit = {},
     ratingsFocusRequester: FocusRequester? = null,
     onRatingsClick: () -> Unit = {},
-    onRateAfterWatchingChange: (Boolean) -> Unit = {}
+    onRateAfterWatchingChange: (Boolean) -> Unit = {},
+    onRateOnAllServicesChange: (Boolean) -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val traktPresentation = traktConnectionPresentation(traktState)
@@ -874,6 +876,26 @@ internal fun TrackingSettingsOverview(
                                     checked = trackingState.rateAfterWatching,
                                     onToggle = { onRateAfterWatchingChange(!trackingState.rateAfterWatching) },
                                     modifier = Modifier.testTag(TrackingSettingsTestTags.RATE_AFTER_WATCHING)
+                                )
+                            }
+                            val ratingSource = trackingState.ratingSource
+                            if (ratingSource != null && trackingState.canRateOnAllServices) {
+                                val subtitle = stringResource(
+                                    R.string.tracking_ratings_all_services_subtitle,
+                                    ratingSourceLabel(ratingSource)
+                                )
+                                val simklIsMirror = ratingSource != TrackingProviderId.SIMKL &&
+                                    TrackingProviderId.SIMKL in trackingState.availableRatingSources
+                                SettingsToggleRow(
+                                    title = stringResource(R.string.tracking_ratings_all_services_title),
+                                    subtitle = if (simklIsMirror) {
+                                        subtitle + " " + stringResource(R.string.tracking_ratings_all_services_simkl_note)
+                                    } else {
+                                        subtitle
+                                    },
+                                    checked = trackingState.rateOnAllServices,
+                                    onToggle = { onRateOnAllServicesChange(!trackingState.rateOnAllServices) },
+                                    modifier = Modifier.testTag(TrackingSettingsTestTags.RATINGS_ALL_SERVICES)
                                 )
                             }
                         }
@@ -1271,4 +1293,5 @@ internal object TrackingSettingsTestTags {
     const val REWATCH_MODE = "tracking_simkl_rewatch_mode"
     const val RATINGS = "tracking_source_ratings"
     const val RATE_AFTER_WATCHING = "tracking_rate_after_watching"
+    const val RATINGS_ALL_SERVICES = "tracking_source_ratings_all_services"
 }
