@@ -41,6 +41,8 @@ class RatingViewModel @Inject constructor(
 
     fun current(media: TrackingMediaReference): TrackingRatingState = ratings.current(media)
 
+    suspend fun shouldAskAfterWatching(media: TrackingMediaReference): Boolean = ratings.shouldAskAfterWatching(media)
+
     private val saving = mutableStateListOf<TrackingMediaReference>()
 
     fun isSaving(media: TrackingMediaReference): Boolean = media in saving
