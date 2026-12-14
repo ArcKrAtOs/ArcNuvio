@@ -15,6 +15,7 @@ import com.nuvio.tv.core.plugin.resolvePluginSeasonEpisode
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.core.usenet.BuiltInUsenetService
+import com.nuvio.tv.core.usenet.UsenetQuery
 import com.nuvio.tv.core.usenet.UnplayableReleases
 import com.nuvio.tv.core.usenet.UsenetSearchTracker
 import com.nuvio.tv.core.usenet.UsenetSourceConfiguration
@@ -249,6 +250,9 @@ class StreamRepositoryImpl @Inject constructor(
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
         val sourceConfiguration = captureSourceConfiguration()
         val isNativeServerRequest = serverStreams.isNativeRequest(videoId)
+        // A free-text Usenet search names no title: only the indexers are asked.
+        val usenetQuery = UsenetQuery.of(videoId)
+        val ownSourcesOnly = isNativeServerRequest || usenetQuery != null
         val requestKey = buildStreamSearchRequestKey(
             sourceConfiguration,
             type,
@@ -270,13 +274,13 @@ class StreamRepositoryImpl @Inject constructor(
                     videoId = videoId,
                     season = season,
                     episode = episode,
-                    addons = sourceConfiguration.addons,
+                    addons = if (usenetQuery != null) emptyList() else sourceConfiguration.addons,
                     debridSettings = sourceConfiguration.debridSettings,
                     usenetSources = if (isNativeServerRequest) UsenetSourceConfiguration() else sourceConfiguration.usenetSources,
-                    hasCompatiblePlugins = !isNativeServerRequest &&
+                    hasCompatiblePlugins = !ownSourcesOnly &&
                         sourceConfiguration.pluginsEnabled &&
                         sourceConfiguration.enabledScrapers.any { scraper -> scraper.supportsType(type) },
-                    serverSources = if (continuePluginOnly) {
+                    serverSources = if (continuePluginOnly || usenetQuery != null) {
                         emptyList()
                     } else {
                         serverStreams.sources(type, videoId, season, episode, forceRefresh,
@@ -286,7 +290,8 @@ class StreamRepositoryImpl @Inject constructor(
                     preferredPluginOnly = preferredPluginOnly,
                     continuePluginOnly = continuePluginOnly,
                     contentId = contentId,
-                    resolveAddonVideoId = serverAddonIdLookup(isNativeServerRequest, type, videoId, season, episode)
+                    resolveAddonVideoId = if (usenetQuery != null) null else serverAddonIdLookup(isNativeServerRequest, type, videoId, season, episode),
+                    usenetQuery = usenetQuery
                 )
             }.withUsenetOutcomes(sourceConfiguration.usenetSources)
         )
@@ -530,7 +535,8 @@ class StreamRepositoryImpl @Inject constructor(
         continuePluginOnly: Boolean,
         contentId: String? = null,
         resolveAddonVideoId: (suspend () -> String?)? = null,
-        sideSearch: Boolean = false
+        sideSearch: Boolean = false,
+        usenetQuery: String? = null
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
         emit(NetworkResult.Loading)
         // Timing: whole-scrape wall time. Grep anchor: SCRAPE_TOTAL.
@@ -594,8 +600,13 @@ class StreamRepositoryImpl @Inject constructor(
                         if (!searchesUsenet) return@launch
                         usenetSearches.started(searchKey)
                         counted = true
-                        builtInUsenetService.get().search(usenetSources, type, videoId, season, episode, contentId,
-                            debridSettings).collect { result ->
+                        val usenetSearch = if (usenetQuery != null) {
+                            builtInUsenetService.get().searchQuery(usenetSources, usenetQuery, debridSettings)
+                        } else {
+                            builtInUsenetService.get().search(usenetSources, type, videoId, season, episode, contentId,
+                                debridSettings)
+                        }
+                        usenetSearch.collect { result ->
                             result.groups?.let { resultChannel.send(StreamSourceUpdate.Usenet(it)) }
                             result.failure?.let {
                                 attemptedFailures += StreamAttemptFailure(usenetAddonName,

@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -64,7 +66,9 @@ class SearchViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
     private val catalogSpeed: SearchCatalogSpeed,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    /** Null in unit tests, which have no Usenet sources. */
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -168,6 +172,15 @@ class SearchViewModel @Inject constructor(
 
     init {
         posterOptions.bind(viewModelScope)
+        usenetSourceSettings?.let { settings ->
+            viewModelScope.launch {
+                // Reading the sources decrypts them with the keystore: off the main thread.
+                settings.snapshots.map { (_, sources) -> sources.getOrNull()?.ready == true }
+                    .flowOn(kotlinx.coroutines.Dispatchers.IO)
+                    .distinctUntilChanged()
+                    .collect { ready -> _uiState.update { it.copy(usenetSearchAvailable = ready) } }
+            }
+        }
         viewModelScope.launch {
             watchProgressRepository.observeWatchedMovieIds()
                 .collect { ids -> _watchedMovieIds.value = ids }
