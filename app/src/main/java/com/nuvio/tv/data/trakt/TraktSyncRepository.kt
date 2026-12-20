@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.trakt
 
+import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.TrackingRefreshGate
@@ -26,17 +27,28 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 
 @Singleton
-class TraktSyncRepository @Inject constructor(
+class TraktSyncRepository internal constructor(
     private val engine: TraktSyncEngine,
     private val storage: TraktSyncStorage,
     private val authService: TraktAuthService,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    private val elapsedMs: () -> Long
 ) {
+    @Inject
+    constructor(
+        engine: TraktSyncEngine,
+        storage: TraktSyncStorage,
+        authService: TraktAuthService,
+        profileManager: ProfileManager
+    ) : this(engine, storage, authService, profileManager, SystemClock::elapsedRealtime)
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loadMutex = Mutex()
     private val snapshotMutex = Mutex()
     private val refreshGate = TrackingRefreshGate()
+    // Accessed only inside refreshGate. A profile reload must not discard a server deadline.
+    private val activityLimits = mutableListOf<ActivityLimit>()
     private val _state = MutableStateFlow(TraktSyncState())
     private val _projection = MutableStateFlow(TraktSnapshotProjection.Empty)
     private var loadedProfileId: Int? = null
@@ -78,13 +90,14 @@ class TraktSyncRepository @Inject constructor(
         val profileId = profileManager.activeProfileId.value
         val generation = profileGeneration
         val auth = authService.getCurrentAuthState()
-        val authenticated = auth.isAuthenticated
+        val account = auth.traktAccount ?: auth.userSlug ?: auth.username
         refreshGate.runIfNeeded(
             profileGeneration = generation,
             shouldRun = {
                 val current = _state.value
-                authenticated &&
+                auth.isAuthenticated &&
                     isCurrent(profileId, generation) &&
+                    !isActivityLimited(profileId, account) &&
                     shouldRunTraktRefresh(
                         intent = intent,
                         lastCheckedAtEpochMs = current.snapshot.lastCheckedAtEpochMs,
@@ -197,6 +210,24 @@ class TraktSyncRepository @Inject constructor(
         }
     }
 
+    private class ActivityLimit(
+        val profileId: Int,
+        var account: String?,
+        val startedMs: Long,
+        val delayMs: Long
+    )
+
+    private fun isActivityLimited(profileId: Int, account: String?): Boolean {
+        if (activityLimits.isEmpty()) return false
+        val now = elapsedMs()
+        activityLimits.removeAll { now - it.startedMs >= it.delayMs }
+        if (account == null) return activityLimits.any { it.profileId == profileId }
+
+        // Device login saves credentials first. Carry the original deadline over once we know the account.
+        activityLimits.firstOrNull { it.profileId == profileId && it.account == null }?.account = account
+        return activityLimits.any { it.account == account }
+    }
+
     private suspend fun refreshSnapshot(profileId: Int, generation: Long, account: String?) {
         val previous = snapshotMutex.withLock {
             if (!isCurrent(profileId, generation)) return
@@ -221,6 +252,9 @@ class TraktSyncRepository @Inject constructor(
             Log.w(TAG, "Trakt sync failed", error)
             snapshotMutex.withLock {
                 receiptsDuringSync = null
+                if (error is TraktActivityRateLimit) {
+                    activityLimits += ActivityLimit(profileId, account, elapsedMs(), error.retryAfterMs)
+                }
                 if (isCurrent(profileId, generation)) {
                     _state.value = _state.value.copy(
                         isLoading = false,
