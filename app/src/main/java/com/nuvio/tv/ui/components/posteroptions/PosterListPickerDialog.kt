@@ -254,7 +254,10 @@ private fun ListRows(
                 title = if (withService) tab.localizedMembershipTitle() else tab.localizedTitle(),
                 selected = checked,
                 onClick = { if (!isPending) onToggle(tab.key) },
-                modifier = Modifier.focusProperties { end = endRequester }.semantics {
+                modifier = Modifier.focusProperties {
+                    end = endRequester
+                    if (tab.key == tabs.lastOrNull()?.key) down = endRequester
+                }.semantics {
                     role = Role.Checkbox
                     toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
                 },
