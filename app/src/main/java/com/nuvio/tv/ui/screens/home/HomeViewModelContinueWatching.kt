@@ -10,6 +10,7 @@ import com.nuvio.tv.core.util.isEpisodeFlaggedUnavailable
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.isServerEpisodeMissing
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
+import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import com.nuvio.tv.core.util.selectEpisodeReleaseValue
 import com.nuvio.tv.core.util.unavailableFlagGivesWayAt
 import com.nuvio.tv.data.repository.AddonEpisodeAirDate
@@ -163,12 +164,12 @@ internal data class CwMetaSummary(
      * Used as a revalidation deadline so currently-airing "caught up" series are
      * re-checked the day a new episode drops, instead of waiting the default 7-day TTL.
      */
-    fun earliestUpcomingEpisodeMs(now: Instant = Instant.now()): Long? {
+    fun earliestUpcomingEpisodeMs(now: Instant = Instant.now(), includeUnavailable: Boolean = false): Long? {
         return videos
             .asSequence()
-            .filter { (it.season ?: 0) > 0 && !isServerEpisodeMissing(it.id, it.available) }
+            .filter { (it.season ?: 0) > 0 && (includeUnavailable || !isServerEpisodeMissing(it.id, it.available)) }
             .mapNotNull { video ->
-                if (video.available == false) unavailableFlagGivesWayAt(video.released)
+                if (!includeUnavailable && video.available == false) unavailableFlagGivesWayAt(video.released)
                 else parseEpisodeReleaseInstant(video.released)
             }
             .filter { it.isAfter(now) }
@@ -177,8 +178,11 @@ internal data class CwMetaSummary(
     }
 
     /** Best revalidation deadline: next episode air time, else next-season window. */
-    fun earliestRevalidationMs(now: Instant = Instant.now()): Long? =
-        listOfNotNull(earliestUpcomingEpisodeMs(now), earliestUpcomingSeasonMs()).minOrNull()
+    fun earliestRevalidationMs(now: Instant = Instant.now(), showUnairedNextUp: Boolean = true): Long? {
+        // With previews hidden, recheck at airtime even if the add-on still flags it unavailable.
+        if (!showUnairedNextUp) return earliestUpcomingEpisodeMs(now, includeUnavailable = true)
+        return listOfNotNull(earliestUpcomingEpisodeMs(now), earliestUpcomingSeasonMs()).minOrNull()
+    }
 
     fun caughtUpRecheckMs(nowMs: Long = System.currentTimeMillis()): Long =
         caughtUpRecheckAtMs(
@@ -509,8 +513,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline(allowZeroInitialDebounce
                                 currentCoroutineContext().ensureActive()
                                 if (cwNoNextUpSeedsProfileId != pipelineProfileId) {
                                     val storedNoNextUp = readOrDefault(emptyMap()) { cwEnrichmentCache.getNoNextUpSeeds(pipelineProfileId) }
-                                    cwNoNextUpSeeds.clear()
-                                    cwNoNextUpSeeds.putAll(storedNoNextUp)
+                                    cwNoNextUpSeeds.value = storedNoNextUp
                                     cwNoNextUpSeedsProfileId = pipelineProfileId
                                 }
                                 // Build enrichment lookup from cached snapshots (replaces old CwEnrichmentEntry)
@@ -1631,8 +1634,9 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
     onPartialUpdate: suspend (List<ContinueWatchingItem.NextUp>) -> Unit = {}
 ): List<ContinueWatchingItem.NextUp> = coroutineScope {
     // Move seed filtering/grouping/sorting off the main thread.
-    val noNextUpBefore = cwNoNextUpSeeds.toMap()
+    val noNextUpBefore = cwNoNextUpSeeds.value
     val skippedNoNextUpIds = mutableSetOf<String>()
+    val dueNoNextUpIds = mutableSetOf<String>()
     val (latestCompletedBySeries, inProgressIds) = withContext(Dispatchers.Default) {
         val nowMs = System.currentTimeMillis()
         val completedSeedsByContent = allProgress
@@ -1702,13 +1706,18 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
             // a new episode) produces a cache miss and is always processed.
             .filter { progress ->
                 val cacheKey = buildNextUpSeedCacheKey(progress, showUnairedNextUp)
+                val recheckAt = noNextUpBefore[cacheKey]
+                if (recheckAt != null && recheckAt <= nowMs) {
+                    dueNoNextUpIds += progress.contentId
+                    return@filter true
+                }
                 val inCache = synchronized(cwNextUpResolutionCache) {
                     cwNextUpResolutionCache.containsKey(cacheKey)
                 }
                 if (!inCache) {
                     // An earlier launch found no episode after this seed, so it is not looked
                     // up on every launch. The key holds the seed, so watching on is never skipped.
-                    if (isNoNextUpStillConfirmed(noNextUpBefore[cacheKey], nowMs)) {
+                    if (isNoNextUpStillConfirmed(recheckAt, nowMs)) {
                         skippedNoNextUpIds += progress.contentId
                         return@filter false
                     }
@@ -1735,6 +1744,7 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
         return@coroutineScope emptyList()
     }
 
+    val noNextUpAfter = ConcurrentHashMap(noNextUpBefore)
     val lookupSemaphore = Semaphore(CW_MAX_NEXT_UP_CONCURRENCY)
     val mergeMutex = Mutex()
     val nextUpByContent = linkedMapOf<String, ContinueWatchingItem.NextUp>()
@@ -1750,6 +1760,10 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
                 // Remap seed from Trakt numbering to addon numbering (for anime).
                 // Done here (after filters) so only ~5-10 seeds are remapped, not all 189.
                 val remappedProgress = watchProgressRepository.prepareNextUpSeed(progress)
+                // A release can fall inside the five-minute negative cache lifetime.
+                if (progress.contentId in dueNoNextUpIds) {
+                    cwNextUpNegativeCacheTimestamps.remove(buildNextUpSeedCacheKey(remappedProgress, showUnairedNextUp))
+                }
                 val nextUp = buildNextUpItem(
                     progress = remappedProgress,
                     showUnairedNextUp = showUnairedNextUp,
@@ -1769,9 +1783,10 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
                     if (!metaResolved) {
                         processedContentIds.remove(progress.contentId)
                     } else {
-                        cwNoNextUpSeeds[buildNextUpSeedCacheKey(progress, showUnairedNextUp)] =
+                        val nextRelease = seedMeta?.earliestRevalidationMs(showUnairedNextUp = showUnairedNextUp)
+                        noNextUpAfter[buildNextUpSeedCacheKey(progress, showUnairedNextUp)] =
                             noNextUpRecheckAt(
-                                nextReleaseMs = seedMeta?.earliestRevalidationMs(),
+                                nextReleaseMs = nextRelease,
                                 nowMs = System.currentTimeMillis(),
                                 ended = isEndedSeriesStatus(seedMeta?.status)
                             )
@@ -1779,7 +1794,7 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
                     logNextUpDecision("drop contentId=${progress.contentId} name=${progress.name} reason=buildNextUpItem-null metaResolved=$metaResolved")
                     return@withPermit
                 }
-                cwNoNextUpSeeds.remove(buildNextUpSeedCacheKey(progress, showUnairedNextUp))
+                noNextUpAfter.remove(buildNextUpSeedCacheKey(progress, showUnairedNextUp))
                 val fullyWatched = fullyWatchedSeriesIds.fullyWatchedSeriesIds.value
                 if (progress.contentId in fullyWatched) {
                     // See [fullyWatchedNextUpAction] — never drop when a next episode exists.
@@ -1827,12 +1842,14 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
         cwLastProcessedNextUpContentIds.addAll(skippedNoNextUpIds)
     }
     val persistNowMs = System.currentTimeMillis()
-    cwNoNextUpSeeds.entries.removeIf { it.value <= persistNowMs }
-    val noNextUpAfter = cwNoNextUpSeeds.toMap()
+    noNextUpAfter.entries.removeIf { it.value <= persistNowMs }
     val noNextUpProfileId = cwNoNextUpSeedsProfileId
-    if (noNextUpAfter != noNextUpBefore && noNextUpProfileId != null &&
+    if (
+        noNextUpAfter != noNextUpBefore &&
+        noNextUpProfileId != null &&
         noNextUpProfileId == profileManager.activeProfileId.value
     ) {
+        cwNoNextUpSeeds.value = noNextUpAfter.toMap()
         withContext(NonCancellable) {
             runCatching { cwEnrichmentCache.saveNoNextUpSeeds(noNextUpAfter, noNextUpProfileId) }
         }
@@ -1997,14 +2014,14 @@ private val upcomingReleaseComparator = compareBy<ContinueWatchingItem, LocalDat
     parseTimedEpisodeReleaseInstant((item as? ContinueWatchingItem.NextUp)?.info?.released)
 }
 
-private fun parseTimedEpisodeReleaseInstant(raw: String?): Instant? {
+private fun parseTimedEpisodeReleaseInstant(raw: String?, zoneId: ZoneId = ZoneId.systemDefault()): Instant? {
     val value = raw?.trim() ?: return null
     // A date without a time can never give an instant, and trying costs two thrown parse errors.
     if (value.none { it == 'T' || it == 't' }) return null
     if (runCatching { DateTimeFormatter.ISO_DATE_TIME.parse(value) }.isFailure) {
         return runCatching { Instant.parse(value) }.getOrNull()
     }
-    return parseEpisodeReleaseInstant(value)
+    return parseEpisodeReleaseInstant(value, zoneId)
 }
 
 internal fun sortContinueWatchingItems(
@@ -2327,7 +2344,10 @@ private suspend fun HomeViewModel.enrichNextUpItem(
     } else null
 
     val meta = resolveMetaForProgress(progressSeed, metaCache, debug) ?: return@coroutineScope item
-    val video = resolveNextUpVideoFromMeta(progressSeed, meta)
+    // Enrich the selected episode. Selecting again with unaired episodes enabled can undo the filter.
+    val video = selectVideo?.invoke(meta) ?: meta.videos.firstOrNull {
+        it.season == item.info.season && it.episode == item.info.episode
+    }
 
     val tmdbData = if (shouldEnrichTmdb) {
         val earlyTmdbId = tmdbIdDeferred?.await()
@@ -2561,21 +2581,23 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
     return resolution
 }
 
-private fun resolveNextUpVideoFromMeta(
-    progress: WatchProgress,
-    meta: CwMetaSummary
-): CwVideoSummary? = resolveNextUpVideoFromMeta(progress, meta, showUnairedNextUp = true)
-
+// Shared with the detail screen run offer, so both read the same window.
 internal const val CW_NEXT_UP_NEW_SEASON_UNAIRED_WINDOW_DAYS = 7
 
-// An episode with no date is no more watchable than one dated ahead, so a missing date counts as unaired and stays under the same setting instead of passing as aired.
-internal fun isNextUpEpisodeUnaired(releaseDate: LocalDate?, today: LocalDate): Boolean =
-    releaseDate == null || releaseDate.isAfter(today)
+internal fun isNextUpEpisodeUnaired(released: String?, clock: Clock): Boolean {
+    val releaseDate = parseEpisodeReleaseLocalDate(released, clock.zone) ?: return true
+    val today = LocalDate.now(clock)
+    if (releaseDate != today) return releaseDate.isAfter(today)
+
+    // A plain date is eligible all day. A timestamp must reach its actual airtime.
+    return parseTimedEpisodeReleaseInstant(released, clock.zone)?.isAfter(clock.instant()) == true
+}
 
 internal fun resolveNextUpVideoFromMeta(
     progress: WatchProgress,
     meta: CwMetaSummary,
-    showUnairedNextUp: Boolean
+    showUnairedNextUp: Boolean,
+    clock: Clock = Clock.systemDefaultZone()
 ): CwVideoSummary? {
     val episodes = meta.videos
         .filter { video ->
@@ -2622,40 +2644,18 @@ internal fun resolveNextUpVideoFromMeta(
         return null
     }
 
-    val todayLocal = LocalDate.now(ZoneId.systemDefault())
     val watchedEpisodeSeason = episodes[watchedIndex].season
     val nextVideo = episodes.drop(watchedIndex + 1).firstOrNull { video ->
         if (video.season in progress.excludedNextUpSeasons) return@firstOrNull false
-        val releaseDate = parseEpisodeReleaseDate(video.released)
-        val isSeasonRollover = video.season != watchedEpisodeSeason
-        if (isSeasonRollover) {
-            if (releaseDate == null) {
-                logNextUpDecision(
-                    "skip contentId=${progress.contentId} name=${progress.name} reason=unaired-next-season-missing-date " +
-                        "seed=${seedSeason}x${seedEpisode} next=${video.season}x${video.episode}"
-                )
-                return@firstOrNull false
-            }
-            if (!releaseDate.isAfter(todayLocal)) {
-                return@firstOrNull true
-            }
-            // Match mobile: show unaired next-season episodes within 7-day window
-            if (showUnairedNextUp) {
-                val daysUntil = java.time.temporal.ChronoUnit.DAYS.between(todayLocal, releaseDate)
-                if (daysUntil <= CW_NEXT_UP_NEW_SEASON_UNAIRED_WINDOW_DAYS) {
-                    return@firstOrNull true
-                }
-            }
-            return@firstOrNull false
-        }
+        if (!showUnairedNextUp) return@firstOrNull !isNextUpEpisodeUnaired(video.released, clock)
 
-        if (!isNextUpEpisodeUnaired(releaseDate, todayLocal)) {
-            return@firstOrNull true
+        val releaseDate = parseEpisodeReleaseLocalDate(video.released, clock.zone)
+        if (video.season == watchedEpisodeSeason) {
+            return@firstOrNull releaseDate != null || video.available != false
         }
-        if (releaseDate == null && video.available == false) {
-            return@firstOrNull false
-        }
-        showUnairedNextUp
+        // A season premiere needs a known date within the seven-day preview window.
+        releaseDate != null &&
+            ChronoUnit.DAYS.between(LocalDate.now(clock), releaseDate) <= CW_NEXT_UP_NEW_SEASON_UNAIRED_WINDOW_DAYS
     }
 
     if (nextVideo == null) {
