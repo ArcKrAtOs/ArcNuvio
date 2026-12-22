@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
-import com.nuvio.tv.core.tracking.TrackingProviderId
+import com.nuvio.tv.core.tracking.TrackingRatingWrite
 import com.nuvio.tv.core.tracking.TrackingRatings
 import com.nuvio.tv.core.tracking.buildTrackingMediaReference
 import io.mockk.coEvery
@@ -38,7 +38,7 @@ class RatingViewModelTest {
 
     @Test
     fun `a rating still being saved is not sent a second time`() = runTest(dispatcher) {
-        val answer = CompletableDeferred<Boolean>()
+        val answer = CompletableDeferred<TrackingRatingWrite>()
         val ratings = mockk<TrackingRatings>()
         coEvery { ratings.rate(any(), any()) } coAnswers { answer.await() }
         val viewModel = RatingViewModel(ratings)
@@ -47,17 +47,17 @@ class RatingViewModelTest {
         backgroundScope.launch { viewModel.results.collect { results += it } }
         runCurrent()
 
-        assertTrue(viewModel.rate(media, 8, TrackingProviderId.SIMKL))
+        assertTrue(viewModel.rate(media, 8))
         runCurrent()
 
         assertTrue(viewModel.isSaving(media))
-        assertFalse(viewModel.rate(media, 9, TrackingProviderId.SIMKL))
+        assertFalse(viewModel.rate(media, 9))
 
-        answer.complete(true)
+        answer.complete(TrackingRatingWrite(saved = true))
         runCurrent()
 
         assertFalse(viewModel.isSaving(media))
-        assertEquals(listOf(RatingResult(saved = true, removed = false, provider = TrackingProviderId.SIMKL)), results)
+        assertEquals(listOf(RatingResult(saved = true, removed = false, failed = emptyList())), results)
         coVerify(exactly = 1) { ratings.rate(any(), any()) }
     }
 }

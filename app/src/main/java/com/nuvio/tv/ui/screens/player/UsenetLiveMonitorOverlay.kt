@@ -554,7 +554,7 @@ private class UsenetLiveMonitorSampler(context: Context) {
 
         val sidecar = UsenetSidecar.peek() ?: return null
         val live = sidecar.liveStats(url) ?: return null
-        val memory = sidecar.engineMemory()
+        val memory = sidecar.hudMemory()
 
         val elapsedMs = if (lastSampleAtMs > 0L) (now - lastSampleAtMs).coerceAtLeast(1L) else 0L
         lastSampleAtMs = now

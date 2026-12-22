@@ -2345,7 +2345,7 @@ private suspend fun HomeViewModel.enrichNextUpItem(
 
     val meta = resolveMetaForProgress(progressSeed, metaCache, debug) ?: return@coroutineScope item
     // Enrich the selected episode. Selecting again with unaired episodes enabled can undo the filter.
-    val video = selectVideo?.invoke(meta) ?: meta.videos.firstOrNull {
+    val video = meta.videos.firstOrNull {
         it.season == item.info.season && it.episode == item.info.episode
     }
 

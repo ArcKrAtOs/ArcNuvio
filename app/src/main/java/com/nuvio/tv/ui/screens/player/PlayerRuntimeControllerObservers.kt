@@ -1461,10 +1461,11 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: B
                     return@launch
                 }
                 is PlayerStallWatchdogPolicy.Decision.RebuildPlayer -> {
+                    val decoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName
                     Log.w(
                         PlayerRuntimeController.TAG,
                         "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
-                            "(playhead=${decision.positionMs}, decoder=$currentVideoDecoderName); rebuilding the player"
+                            "(playhead=${decision.positionMs}, decoder=$decoderName); rebuilding the player"
                     )
                     stallRebuildStreamUrl = currentStreamUrl
                     stallRebuildPositionMs = decision.positionMs
@@ -1472,10 +1473,11 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: B
                     return@launch
                 }
                 PlayerStallWatchdogPolicy.Decision.SkipAlreadyRebuilt -> {
+                    val decoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName
                     Log.w(
                         PlayerRuntimeController.TAG,
                         "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
-                            "(decoder=$currentVideoDecoderName); already rebuilt here, leaving the player alone"
+                            "(decoder=$decoderName); already rebuilt here, leaving the player alone"
                     )
                     return@launch
                 }

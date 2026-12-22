@@ -1097,7 +1097,8 @@ class BuiltInUsenetServiceTest {
         val one = UsenetIndexer(id = "one", name = "One", apiUrl = "https://one.test/api")
         val two = UsenetIndexer(id = "two", name = "Two", apiUrl = "https://two.test/api", fetchResultsLimit = 50)
         val config = UsenetSourceConfiguration(enabled = true,
-            providers = listOf(UsenetProvider(name = "News", host = "news.test")), indexers = listOf(one, two))
+            providers = listOf(UsenetProvider(name = "News", host = "news.test")), indexers = listOf(one, two),
+            addonNameFormat = UsenetIndexerVariable.CUSTOM_NAME.token)
         val client = mockk<NewznabClient>()
         coEvery { client.capabilities(any()) } returns NewznabCapabilities()
         coEvery { client.query(one, "ufc 310", any(), any()) } returns listOf(

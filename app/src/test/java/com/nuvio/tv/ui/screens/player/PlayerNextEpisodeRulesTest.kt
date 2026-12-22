@@ -212,7 +212,8 @@ class PlayerNextEpisodeRulesTest {
             thresholdMinutesBeforeEnd = 2f
         )
         assertFalse(showsAt(durationMs - 150_000L))
-        assertTrue(showsAt(durationMs - 110_000L))
+        assertFalse(showsAt(durationMs - 110_000L))
+        assertTrue(showsAt(2_680_000L))
     }
 
     @Test
