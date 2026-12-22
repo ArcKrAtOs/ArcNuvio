@@ -264,6 +264,32 @@ internal fun PlayerCustomControls(
                     onBottom = actions.hide, onClick = ::invoke,
                     onLongClick = { playerControlHold(it, actions) },
                     onFocused = { focus.lastFocused = it; actions.interaction() }, modifier = Modifier.weight(1f))
+                actions.usenetMonitor?.let { toggleUsenet ->
+                    val usenetTint = if (actions.usenetMonitorActive) Color(0xFF4CAF50) else Color.White
+                    val upTarget = if (hasSeekTimeline) progressFocus else progressUpFocus ?: containerFocus
+                    if (v2) {
+                        com.nuvio.tv.ui.v2.player.V2StyledUtilityButton(
+                            icon = Icons.Default.Dns,
+                            label = "Usenet Live Monitor",
+                            enabled = !warming,
+                            onClick = toggleUsenet,
+                            onFocused = actions.interaction,
+                            up = upTarget,
+                            contentColor = usenetTint
+                        )
+                    } else {
+                        ControlButton(
+                            icon = Icons.Default.Dns,
+                            contentDescription = "Usenet Live Monitor",
+                            onClick = toggleUsenet,
+                            enabled = !warming,
+                            upFocusRequester = upTarget,
+                            onDownKey = actions.hide,
+                            onFocused = actions.interaction,
+                            contentColor = usenetTint
+                        )
+                    }
+                }
             }
             if (reportCodeVisible && !state.playbackIssueReportId.isNullOrBlank()) Text(
                 state.playbackIssueReportId, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,

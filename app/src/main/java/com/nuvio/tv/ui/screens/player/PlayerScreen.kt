@@ -92,6 +92,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -103,6 +104,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Speaker
+import com.nuvio.tv.core.usenet.UsenetSidecar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -333,6 +335,9 @@ fun PlayerScreen(
     var controlsTitleBlock by remember { mutableStateOf<ControlsTitleBlock?>(null) }
     var controlsButtonBlock by remember { mutableStateOf<ControlsTitleBlock?>(null) }
     var reportCodeVisible by remember { mutableStateOf(false) }
+    var showUsenetLiveMonitor by remember { mutableStateOf(false) }
+    val activeStreamUrl = uiState.currentStreamUrl?.takeIf { it.isNotBlank() } ?: viewModel.getCurrentStreamUrl()
+    val isUsenetStream = UsenetSidecar.isSessionUrl(activeStreamUrl)
     val reportMarkFocusRequester = remember { FocusRequester() }
     var statsOverlayHeightPx by remember { mutableIntStateOf(0) }
     var clockOverlayHeightPx by remember { mutableIntStateOf(0) }
@@ -2066,6 +2071,21 @@ fun PlayerScreen(
                 )
             }
 
+            val usenetMonitorTopPadding by animateDpAsState(
+                targetValue = if (uiState.showControls && uiState.osdClockEnabled) 76.dp else NuvioTheme.spacing.xl,
+                animationSpec = tween(durationMillis = 180),
+                label = "usenetMonitorTopPadding"
+            )
+            UsenetLiveMonitorOverlay(
+                visible = showUsenetLiveMonitor && isUsenetStream && uiState.error == null && !postPlayRecommendationState.isVisible,
+                streamUrl = activeStreamUrl,
+                indexerName = uiState.currentStreamAddonName,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = NuvioTheme.spacing.xl, top = usenetMonitorTopPadding)
+                    .zIndex(2.75f)
+            )
+
             // Torrent stats overlay (top-right corner)
             TorrentOverlay(
                 visible = uiState.isTorrentStream && uiState.showTorrentStats &&
@@ -2477,6 +2497,16 @@ fun PlayerScreen(
                     onShowEpisodesPanel = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
                     onShowChaptersPanel = { viewModel.onEvent(PlayerEvent.OnShowChaptersPanel) },
                     onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
+                    onToggleUsenetMonitor = if (isUsenetStream) {
+                        {
+                            showUsenetLiveMonitor = !showUsenetLiveMonitor
+                            viewModel.scheduleHideControls()
+                            viewModel.onUserInteraction()
+                        }
+                    } else {
+                        null
+                    },
+                    usenetMonitorActive = showUsenetLiveMonitor,
                     onShowAudioDialog = { viewModel.onEvent(PlayerEvent.OnShowAudioOverlay) },
                     onShowSubtitleDialog = { viewModel.onEvent(PlayerEvent.OnShowSubtitleOverlay) },
                     onHoldSubtitles = holdSubtitles,
@@ -3742,6 +3772,8 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit,
     onShowChaptersPanel: () -> Unit,
     onShowSourcesPanel: () -> Unit,
+    onToggleUsenetMonitor: (() -> Unit)? = null,
+    usenetMonitorActive: Boolean = false,
     onShowAudioDialog: () -> Unit,
     onShowSubtitleDialog: () -> Unit,
     onHoldSubtitles: () -> Unit,
@@ -3825,7 +3857,9 @@ private fun PlayerControlsOverlay(
                 aspect = onToggleAspectRatio, engine = requestEngineSwitch, report = onReportPlaybackIssue,
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
-                party = { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) }), reportCodeVisible,
+                party = { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) },
+                usenetMonitor = onToggleUsenetMonitor,
+                usenetMonitorActive = usenetMonitorActive), reportCodeVisible,
             onTitleBlockChanged = onTitleBlockChanged)
         return
     }
@@ -3841,7 +3875,9 @@ private fun PlayerControlsOverlay(
                 aspect = onToggleAspectRatio, engine = requestEngineSwitch, report = onReportPlaybackIssue,
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
-                discTitles = onShowDiscTitles
+                discTitles = onShowDiscTitles,
+                usenetMonitor = onToggleUsenetMonitor,
+                usenetMonitorActive = usenetMonitorActive
             ), reportCodeVisible, playerBadges, onTitleBlockChanged
         )
         return
@@ -4072,6 +4108,17 @@ private fun PlayerControlsOverlay(
                             onUpKey = onHideControls,
                             onFocused = onResetHideTimer
                         )
+                        if (onToggleUsenetMonitor != null) {
+                            ControlButton(
+                                icon = Icons.Default.Dns,
+                                contentDescription = "Usenet Live Monitor",
+                                onClick = onToggleUsenetMonitor,
+                                downFocusRequester = progressBarFocusRequester,
+                                onUpKey = onHideControls,
+                                onFocused = onResetHideTimer,
+                                contentColor = if (usenetMonitorActive) Color(0xFF4CAF50) else Color.White
+                            )
+                        }
                         // In the main row: a disc's extras are easy to miss behind the more-actions button.
                         if (uiState.offersDiscTitles) {
                             ControlButton(
@@ -4493,6 +4540,7 @@ internal fun ControlButton(
     onUpKey: (() -> Unit)? = null,
     onDownKey: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
+    contentColor: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
     IconButton(
@@ -4541,7 +4589,7 @@ internal fun ControlButton(
         colors = IconButtonDefaults.colors(
             containerColor = Color.Transparent,
             focusedContainerColor = com.nuvio.tv.ui.v2.components.arcFilmControlFocusFill(Color.White),
-            contentColor = Color.White,
+            contentColor = contentColor,
             focusedContentColor = com.nuvio.tv.ui.v2.components.arcControlFocusContent(Color.Black)
         ),
         shape = IconButtonDefaults.shape(shape = CircleShape)

@@ -19,8 +19,16 @@ internal fun streamTypeOf(isTorrent: Boolean, isServer: Boolean, contentType: St
     else -> PlayerStreamType.DIRECT
 }
 
-internal fun streamTypeLabel(type: PlayerStreamType, addonName: String?): String =
-    if (type == PlayerStreamType.DIRECT && !addonName.isNullOrBlank()) "${type.label} · $addonName" else type.label
+internal fun streamTypeLabel(type: PlayerStreamType, addonName: String?): String {
+    val name = addonName?.trim()?.takeIf {
+        it.isNotEmpty() && !it.equals(type.label, ignoreCase = true)
+    }
+    return if (name != null && (type == PlayerStreamType.DIRECT || type == PlayerStreamType.USENET)) {
+        "${type.label} · $name"
+    } else {
+        type.label
+    }
+}
 
 internal fun PlayerRuntimeController.currentStreamType(): PlayerStreamType =
     if (UsenetSidecar.isSessionUrl(currentStreamUrl)) PlayerStreamType.USENET

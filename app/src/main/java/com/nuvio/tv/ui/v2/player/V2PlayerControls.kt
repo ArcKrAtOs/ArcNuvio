@@ -43,7 +43,7 @@ import com.nuvio.tv.ui.screens.player.*
 import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
 import com.nuvio.tv.ui.v2.components.*
 
-enum class V2PlayerControl { INFO, STATS, AUDIO, SUBTITLES, SOURCES, DISC_TITLES, EPISODES, CHAPTERS, RESTART, MORE, SPEED, ASPECT, EXTERNAL, ENGINE, REPORT }
+enum class V2PlayerControl { INFO, STATS, AUDIO, SUBTITLES, SOURCES, USENET_MONITOR, DISC_TITLES, EPISODES, CHAPTERS, RESTART, MORE, SPEED, ASPECT, EXTERNAL, ENGINE, REPORT }
 
 /** Owned by PlayerScreen, so requesters survive a utility panel replacing the control deck. */
 @Stable
@@ -64,10 +64,12 @@ data class V2PlayerActions(
     val party: () -> Unit = {},
     val chapters: () -> Unit = {},
     val discTitles: () -> Unit = {},
-    val subtitlesHold: (() -> Unit)? = null
+    val subtitlesHold: (() -> Unit)? = null,
+    val usenetMonitor: (() -> Unit)? = null,
+    val usenetMonitorActive: Boolean = false
 )
 
-private data class Utility(val id: V2PlayerControl, val icon: ImageVector, val label: String, val action: () -> Unit, val panel: Boolean = false, val enabled: Boolean = true, val hold: (() -> Unit)? = null)
+private data class Utility(val id: V2PlayerControl, val icon: ImageVector, val label: String, val action: () -> Unit, val panel: Boolean = false, val enabled: Boolean = true, val hold: (() -> Unit)? = null, val contentColor: Color = Color.White)
 
 @Composable
 fun V2PlayerControls(
@@ -96,6 +98,13 @@ fun V2PlayerControls(
         if (uiState.audioTracks.isNotEmpty()) add(Utility(V2PlayerControl.AUDIO, Icons.Default.Speaker, stringResource(R.string.cd_audio_tracks), actions.audio, true))
         if (uiState.subtitleTracks.isNotEmpty() || uiState.addonSubtitles.isNotEmpty()) add(Utility(V2PlayerControl.SUBTITLES, Icons.Default.Subtitles, stringResource(R.string.cd_subtitles), actions.subtitles, true, hold = actions.subtitlesHold))
         add(Utility(V2PlayerControl.SOURCES, Icons.Default.Cloud, stringResource(R.string.cd_sources), actions.sources, true))
+        if (actions.usenetMonitor != null) add(Utility(
+            V2PlayerControl.USENET_MONITOR,
+            Icons.Default.Dns,
+            "Usenet Live Monitor",
+            actions.usenetMonitor,
+            contentColor = if (actions.usenetMonitorActive) Color(0xFF4CAF50) else Color.White
+        ))
         if (uiState.offersDiscTitles) add(Utility(V2PlayerControl.DISC_TITLES, Icons.Default.Album, stringResource(R.string.player_disc_titles), actions.discTitles))
         if (uiState.currentSeason != null && uiState.currentEpisode != null) add(Utility(V2PlayerControl.EPISODES, Icons.AutoMirrored.Filled.List, stringResource(R.string.player_pill_episodes), actions.episodes, true))
         if (uiState.chapters.isNotEmpty()) add(Utility(V2PlayerControl.CHAPTERS, Icons.Default.Bookmarks, stringResource(R.string.player_chapters), actions.chapters, true))
@@ -241,13 +250,13 @@ private fun UtilityRow(items: List<Utility>, focus: V2PlayerFocusState, statsFoc
 @Composable
 private fun PlayerUtility(item: Utility, focus: FocusRequester, down: FocusRequester,
     modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)?, onFocused: () -> Unit) {
-    V2StyledUtilityButton(item.icon, item.label, item.enabled, onClick, onFocused, modifier, focus, down, onLongClick)
+    V2StyledUtilityButton(item.icon, item.label, item.enabled, onClick, onFocused, modifier, focus, down, onLongClick, item.contentColor)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun V2StyledUtilityButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, onFocused: () -> Unit,
-    modifier: Modifier = Modifier, focus: FocusRequester? = null, up: FocusRequester? = null, onLongClick: (() -> Unit)? = null) {
+    modifier: Modifier = Modifier, focus: FocusRequester? = null, up: FocusRequester? = null, onLongClick: (() -> Unit)? = null, contentColor: Color = Color.White) {
     var focused by remember { mutableStateOf(false) }
     val shape = CircleShape
     Column(modifier.size(42.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -259,7 +268,7 @@ internal fun V2StyledUtilityButton(icon: ImageVector, label: String, enabled: Bo
                 .nuvioV2Focus(focused, shape, hardwareShadow = false).nuvioGlass(GlassRole.CONTROL, focused, shape),
             scale = ButtonDefaults.scale(focusedScale = 1f), shape = ButtonDefaults.shape(shape),
             colors = ButtonDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent,
-                contentColor = Color.White, focusedContentColor = Color.White),
+                contentColor = contentColor, focusedContentColor = contentColor),
             contentPadding = PaddingValues(0.dp)) {
             Icon(icon, null, Modifier.size(18.dp))
         }
