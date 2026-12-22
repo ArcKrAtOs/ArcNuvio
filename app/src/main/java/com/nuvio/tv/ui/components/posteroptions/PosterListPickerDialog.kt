@@ -170,19 +170,12 @@ fun PosterListPickerDialog(
                     onToggle = onToggle,
                     firstListRequester = firstListRequester,
                     withService = false,
+                    startRequester = sourceRequesters[shown.key] ?: FocusRequester.Default,
                     endRequester = saveRequester,
                     modifier = Modifier
                         .weight(1f)
-<<<<<<< HEAD
                         .focusRequester(listsRequester)
                         .focusRestorer(firstListRequester)
-=======
-                        .focusRequester(listFocusRequester)
-                        .focusRestorer(firstItemRequester),
-                    firstItemModifier = Modifier.focusRequester(firstItemRequester),
-                    startRequester = sourceRequesters[selectedSourceId] ?: FocusRequester.Default,
-                    endRequester = saveRequester
->>>>>>> fix(library): send left to the selected source and up from Save to the last source in the list picker
                 )
             }
         } else {
@@ -202,35 +195,13 @@ fun PosterListPickerDialog(
             )
         }
 
-<<<<<<< HEAD
         PanelActionRow(
             label = if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save),
             onClick = onSave,
             enabled = !isPending,
-            modifier = if (isSplit) Modifier.focusProperties { up = listsRequester } else Modifier,
+            modifier = if (isSplit) Modifier.focusProperties { up = sourceRequesters.getValue(sources.last().key) } else Modifier,
             focusRequester = saveRequester
         )
-=======
-        Divider(color = NuvioTheme.colors.Border, thickness = NuvioTheme.spacing.hairline)
-
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Button(
-                onClick = onSave,
-                enabled = !isPending,
-                modifier = Modifier
-                    .focusRequester(saveRequester)
-                    .focusProperties {
-                        if (isSplit) up = sourceRequesters.getValue(sources.last().first)
-                    },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
-            }
-        }
->>>>>>> fix(library): send left to the selected source and up from Save to the last source in the list picker
     }
 }
 
@@ -268,17 +239,11 @@ private fun ListRows(
     membership: Map<String, Boolean>,
     isPending: Boolean,
     onToggle: (String) -> Unit,
-<<<<<<< HEAD
     firstListRequester: FocusRequester,
     withService: Boolean,
+    startRequester: FocusRequester = FocusRequester.Default,
     endRequester: FocusRequester = FocusRequester.Default,
     modifier: Modifier = Modifier
-=======
-    modifier: Modifier = Modifier,
-    firstItemModifier: Modifier = Modifier,
-    startRequester: FocusRequester = FocusRequester.Default,
-    endRequester: FocusRequester = FocusRequester.Default
->>>>>>> fix(library): send left to the selected source and up from Save to the last source in the list picker
 ) {
     LazyColumn(
         contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm),
@@ -286,13 +251,13 @@ private fun ListRows(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         items(tabs, key = { it.key }) { tab ->
-<<<<<<< HEAD
             val checked = membership[tab.key] == true
             PlayerPanelRow(
                 title = if (withService) tab.localizedMembershipTitle() else tab.localizedTitle(),
                 selected = checked,
                 onClick = { if (!isPending) onToggle(tab.key) },
                 modifier = Modifier.focusProperties {
+                    start = startRequester
                     end = endRequester
                     if (tab.key == tabs.lastOrNull()?.key) down = endRequester
                 }.semantics {
@@ -301,45 +266,6 @@ private fun ListRows(
                 },
                 focusRequester = if (tab.key == tabs.firstOrNull()?.key) firstListRequester else null
             )
-=======
-            val isChecked = membership[tab.key] == true
-            Button(
-                onClick = { onToggle(tab.key) },
-                enabled = !isPending,
-                modifier = (if (tab.key == tabs.firstOrNull()?.key) firstItemModifier else Modifier)
-                    .fillMaxWidth()
-                    .focusProperties {
-                        start = startRequester
-                        end = endRequester
-                        if (tab.key == tabs.lastOrNull()?.key) down = endRequester
-                    }
-                    .semantics {
-                        role = Role.Checkbox
-                        toggleableState = if (isChecked) ToggleableState.On else ToggleableState.Off
-                    },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(
-                    text = tab.localizedTitle(),
-                    modifier = Modifier.weight(1f),
-                    fontWeight = if (isChecked) FontWeight.SemiBold else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (isChecked) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .size(20.dp)
-                    )
-                }
-            }
->>>>>>> fix(library): send left to the selected source and up from Save to the last source in the list picker
         }
     }
 }
