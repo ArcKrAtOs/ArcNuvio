@@ -1345,8 +1345,24 @@ internal fun PlayerRuntimeController.retractStartupTimeoutErrorAfterFirstFrame()
 /** Tiny skip past the buffered edge to force Media3 to cancel the in-flight Range request. */
 private val STALL_WATCHDOG_SKIP_PAST_BUFFERED_MS = PlayerStallWatchdogPolicy.SKIP_PAST_BUFFERED_MS
 
-/** Re-seeks past the buffered edge when bufferedPosition stops advancing during buffering. */
-internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
+internal fun PlayerRuntimeController.retryCurrentStreamAfterFullBufferStall(fromPositionMs: Long, durationMs: Long) {
+    if (fromPositionMs > 0L) {
+        pendingResumeProgress = currentWatchProgress(
+            parentContentId = contentId.orEmpty(),
+            parentContentType = contentType.orEmpty(),
+            position = fromPositionMs,
+            duration = durationMs,
+            lastWatched = System.currentTimeMillis()
+        )
+    }
+    scheduleDeferredPlayerReinitialize(fromPositionMs = fromPositionMs)
+}
+
+/**
+ * Re-seeks past the buffered edge when bufferedPosition stops advancing during buffering, or
+ * rebuilds the player in place when the buffer is full and playback still does not start.
+ */
+internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: Boolean = false) {
     if (stallWatchdogJob?.isActive == true) return
     val player = _exoPlayer ?: return
     if (player.playbackState != Player.STATE_BUFFERING) return
@@ -1382,6 +1398,10 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
                         durationMs = livePlayer.duration,
                         stalledForMs = stalledForMs,
                         isInBackground = isInBackground,
+                        isLoading = livePlayer.isLoading,
+                        isInitialLoad = isInitialLoad,
+                        lastRebuildPositionMs = stallRebuildPositionMs
+                            .takeIf { stallRebuildStreamUrl == currentStreamUrl },
                     )
                 )
             ) {
@@ -1438,6 +1458,25 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
                             "seeking past buffered edge to ${decision.targetMs} to break stuck request"
                     )
                     livePlayer.seekTo(decision.targetMs)
+                    return@launch
+                }
+                is PlayerStallWatchdogPolicy.Decision.RebuildPlayer -> {
+                    Log.w(
+                        PlayerRuntimeController.TAG,
+                        "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
+                            "(playhead=${decision.positionMs}, decoder=$currentVideoDecoderName); rebuilding the player"
+                    )
+                    stallRebuildStreamUrl = currentStreamUrl
+                    stallRebuildPositionMs = decision.positionMs
+                    retryCurrentStreamAfterFullBufferStall(decision.positionMs, livePlayer.duration)
+                    return@launch
+                }
+                PlayerStallWatchdogPolicy.Decision.SkipAlreadyRebuilt -> {
+                    Log.w(
+                        PlayerRuntimeController.TAG,
+                        "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
+                            "(decoder=$currentVideoDecoderName); already rebuilt here, leaving the player alone"
+                    )
                     return@launch
                 }
             }

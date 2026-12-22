@@ -3629,6 +3629,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
                 }
                 currentExoAnalyticsListener = exoAnalyticsListenerForStream
+                maybeScheduleStallWatchdog(isInitialLoad = true)
                 addAnalyticsListener(exoAnalyticsListenerForStream)
                 addAnalyticsListener(com.nuvio.tv.core.report.ArcVideoDecoders.watch(this, "player"))
             }

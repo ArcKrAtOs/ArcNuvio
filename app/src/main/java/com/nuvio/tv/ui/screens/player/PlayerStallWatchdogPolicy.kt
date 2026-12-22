@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import androidx.media3.common.C
+import kotlin.math.abs
 
 /**
  * Pure stall-watchdog decisions extracted from [PlayerRuntimeControllerObservers]
@@ -9,6 +10,7 @@ import androidx.media3.common.C
 internal object PlayerStallWatchdogPolicy {
 
     const val SKIP_PAST_BUFFERED_MS = 250L
+    const val SAME_STALL_DISTANCE_MS = 10_000L
 
     /**
      * With at least this much media buffered ahead the stall is slow delivery, not a stuck
@@ -26,6 +28,9 @@ internal object PlayerStallWatchdogPolicy {
         val durationMs: Long,
         val stalledForMs: Long,
         val isInBackground: Boolean = false,
+        val isLoading: Boolean = true,
+        val isInitialLoad: Boolean = false,
+        val lastRebuildPositionMs: Long? = null,
         val thresholdMs: Long = PlayerRuntimeController.STALL_WATCHDOG_THRESHOLD_MS,
         val skipPastBufferedMs: Long = SKIP_PAST_BUFFERED_MS,
         val minDataAheadToWaitMs: Long = MIN_DATA_AHEAD_TO_WAIT_MS,
@@ -39,6 +44,8 @@ internal object PlayerStallWatchdogPolicy {
         data object SkipBufferedNotAhead : Decision()
         data object SkipTargetNotForward : Decision()
         data class SeekPastBufferedEdge(val targetMs: Long) : Decision()
+        data class RebuildPlayer(val positionMs: Long) : Decision()
+        data object SkipAlreadyRebuilt : Decision()
     }
 
     fun evaluate(input: Input): Decision {
@@ -50,12 +57,23 @@ internal object PlayerStallWatchdogPolicy {
         }
         val playheadMs = input.playheadMs.coerceAtLeast(0L)
         val durationMs = input.durationMs
+        if (input.isInitialLoad && (input.isLoading || input.bufferedPositionMs <= playheadMs)) {
+            return Decision.KeepWaiting
+        }
         if (durationMs == C.TIME_UNSET || durationMs <= 0L) {
             return Decision.SkipUnknownDuration
         }
         val bufferedNow = input.bufferedPositionMs
         if (bufferedNow <= playheadMs) {
             return Decision.SkipBufferedNotAhead
+        }
+        if (!input.isLoading) {
+            val rebuiltAtMs = input.lastRebuildPositionMs
+            return if (rebuiltAtMs != null && abs(playheadMs - rebuiltAtMs) < SAME_STALL_DISTANCE_MS) {
+                Decision.SkipAlreadyRebuilt
+            } else {
+                Decision.RebuildPlayer(playheadMs)
+            }
         }
         if (bufferedNow - playheadMs >= input.minDataAheadToWaitMs &&
             input.stalledForMs < input.dataAheadMaxWaitMs

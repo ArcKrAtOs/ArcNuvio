@@ -634,6 +634,8 @@ class PlayerRuntimeController(
     internal var tunnelSeekPictureSeen: Boolean = false
     internal var tunnelFramesReported: Boolean = false
     internal var stallWatchdogJob: Job? = null
+    internal var stallRebuildStreamUrl: String? = null
+    internal var stallRebuildPositionMs: Long = 0L
     internal var startupWatchdogJob: Job? = null
     internal var preparingLimitJob: Job? = null
     internal val preparingLimitMark = PreparingLimitMark()
