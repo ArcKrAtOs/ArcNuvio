@@ -548,10 +548,6 @@ internal fun TrackingSettingsContent(
                 SettingsPickerOption(
                     MoreLikeThisSourcePreference.SIMKL,
                     stringResource(R.string.trakt_more_like_this_source_simkl)
-                ),
-                SettingsPickerOption(
-                    MoreLikeThisSourcePreference.WETRAKR,
-                    stringResource(R.string.wetrakr_name)
                 )
             ),
             selectedValue = traktState.moreLikeThisSource,
@@ -789,30 +785,6 @@ internal fun TrackingSettingsOverview(
                                     .focusRequester(mdbListFocusRequester)
                                     .testTag(TrackingSettingsTestTags.MDBLIST_PROVIDER)
                             )
-                            SettingsActionRow(
-                                title = stringResource(R.string.floppy_name),
-                                subtitle = floppyPresentation.subtitle,
-                                value = floppyPresentation.value,
-                                valueColor = floppyPresentation.color,
-                                leadingRawIconRes = R.raw.floppy_logo,
-                                leadingArtworkSize = 40.dp,
-                                onClick = onFloppyClick,
-                                modifier = Modifier
-                                    .focusRequester(floppyFocusRequester)
-                                    .testTag(TrackingSettingsTestTags.FLOPPY_PROVIDER)
-                            )
-                            SettingsActionRow(
-                                title = stringResource(R.string.wetrakr_name),
-                                subtitle = weTrakrPresentation.subtitle,
-                                value = weTrakrPresentation.value,
-                                valueColor = weTrakrPresentation.color,
-                                leadingRawIconRes = R.raw.wetrakr_icon,
-                                leadingArtworkSize = 40.dp,
-                                onClick = onWeTrakrClick,
-                                modifier = Modifier
-                                    .focusRequester(weTrakrFocusRequester)
-                                    .testTag(TrackingSettingsTestTags.WETRAKR_PROVIDER)
-                            )
                         }
                     }
                     item(key = "tracking_sources") {
@@ -846,7 +818,7 @@ internal fun TrackingSettingsOverview(
                                     .focusRequester(watchProgressFocusRequester)
                                     .testTag(TrackingSettingsTestTags.WATCH_PROGRESS_SOURCE)
                             )
-                            if (traktConnected || simklState.mode == SimklConnectionMode.CONNECTED || weTrakrState.isConnected) {
+                            if (traktConnected || simklState.mode == SimklConnectionMode.CONNECTED) {
                                 SettingsActionRow(
                                     title = stringResource(R.string.trakt_more_like_this_source_title),
                                     subtitle = stringResource(R.string.trakt_more_like_this_source_subtitle),
@@ -967,28 +939,6 @@ internal fun TrackingSettingsOverview(
                                     value = simklRewatchModeLabel(trackingState.simklRewatchMode),
                                     onClick = onRewatchModeClick,
                                     modifier = Modifier.testTag(TrackingSettingsTestTags.REWATCH_MODE)
-                                )
-                            }
-                        }
-                    }
-                    if (weTrakrState.isConnected) {
-                        item(key = "tracking_wetrakr_features") {
-                            SettingsGroupCard(
-                                title = stringResource(R.string.tracking_wetrakr_features_title),
-                                subtitle = stringResource(R.string.tracking_wetrakr_features_subtitle)
-                            ) {
-                                SettingsActionRow(
-                                    title = stringResource(R.string.wetrakr_upload_title),
-                                    subtitle = stringResource(R.string.wetrakr_upload_subtitle),
-                                    onClick = onWeTrakrUploadClick,
-                                    modifier = Modifier.testTag(TrackingSettingsTestTags.WETRAKR_UPLOAD)
-                                )
-                                SettingsActionRow(
-                                    title = stringResource(R.string.trakt_continue_watching_window),
-                                    subtitle = stringResource(R.string.wetrakr_continue_watching_subtitle),
-                                    value = continueWatchingWindowLabel(weTrakrState.continueWatchingDays.toCapValue()),
-                                    onClick = onWeTrakrDaysClick,
-                                    modifier = Modifier.testTag(TrackingSettingsTestTags.WETRAKR_CONTINUE_WATCHING)
                                 )
                             }
                         }
