@@ -321,9 +321,9 @@ class NewznabClientTest {
             settings = settings.copy(searchUserAgent = "MyClient/1.0")
             client.verify(server.indexer())
             client.search(server.indexer(), UsenetSearchRequest(imdbId = "tt123"), caps)
-            assertEquals(USENET_USER_AGENT, server.takeRequest().getHeader("User-Agent"))
-            assertEquals("NZBHydra2 9.4.0", USENET_USER_AGENT)
-            assertEquals(USENET_USER_AGENT, server.takeRequest().getHeader("User-Agent"))
+            assertEquals(NUVIO_USER_AGENT, server.takeRequest().getHeader("User-Agent"))
+            assertTrue(NUVIO_USER_AGENT.startsWith("NuvioTV/"))
+            assertEquals(NUVIO_USER_AGENT, server.takeRequest().getHeader("User-Agent"))
             assertEquals(5, server.requestCount)
             repeat(3) { assertEquals("MyClient/1.0", server.takeRequest().getHeader("User-Agent")) }
         }

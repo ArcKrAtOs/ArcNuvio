@@ -1,20 +1,26 @@
 package com.nuvio.tv.core.usenet
 
 import android.content.Context
+import com.nuvio.tv.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** How the app names itself to indexers and NZB servers unless the user sets a name: as a current NZBHydra2 does. */
-internal const val USENET_USER_AGENT = "NZBHydra2 9.4.0"
+/**
+ * How Nuvio names itself to indexers and NZB servers, like the app's other HTTP requests.
+ * Built from the installed version, so it follows every update.
+ */
+internal val NUVIO_USER_AGENT = "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
+
+internal val USENET_USER_AGENT: String get() = NUVIO_USER_AGENT
 
 /** NZBHydra2 names itself only on searches; its NZB downloads go out as plain OkHttp, and some indexers refuse its name there. */
 internal const val USENET_DOWNLOAD_AGENT = "okhttp/4.11.0"
 
 /** Names that mean "automatic" when saved, including the defaults earlier builds used. */
-private val AUTOMATIC_USER_AGENTS = setOf(USENET_USER_AGENT, USENET_DOWNLOAD_AGENT, "NZBHydra2 9.3.4", "NZBHydra2", "Sonarr", "Sonarr/4.0", "Radarr/7.0")
+private val AUTOMATIC_USER_AGENTS = setOf(NUVIO_USER_AGENT, USENET_DOWNLOAD_AGENT, "NZBHydra2 9.4.0", "NZBHydra2 9.3.4", "NZBHydra2", "Sonarr", "Sonarr/4.0", "Radarr/7.0")
 
 private fun customAgent(agent: String?): String =
     agent?.trim()?.takeIf { isValidUserAgent(it) && it !in AUTOMATIC_USER_AGENTS }.orEmpty()

@@ -124,7 +124,7 @@ internal fun isRepositoryRefreshDueAtStartup(
 internal fun settledScraperCount(repo: PluginRepository, installedScrapers: Int): Int =
     minOf(repo.scraperCount, installedScrapers)
 private const val MANIFEST_SUFFIX = "/manifest.json"
-private val pluginUserAgent = "Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }} NuvioTV/1.0"
+private val pluginUserAgent = "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
 
 @Singleton
 class PluginManager @Inject constructor(
