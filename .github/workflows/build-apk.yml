@@ -1,0 +1,265 @@
+name: Build & Release ArcNuvio (Custom)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply optional extra upstream PRs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Curated MONuvio PRs are already merged cleanly in git.
+          # Add future NuvioMedia/NuvioTV PR numbers here if desired.
+          PRS=()
+          applied=""
+          skipped=""
+          applied_file="/tmp/applied-prs.txt"
+          new_md="/tmp/new_prs.md"
+          : > "${applied_file}"
+          : > "${new_md}"
+
+          for pr in "${PRS[@]}"; do
+            echo "=== Trying PR #${pr} ==="
+            if curl -fsSL "https://github.com/NuvioMedia/NuvioTV/pull/${pr}.patch" -o "/tmp/pr-${pr}.patch"; then
+              if git am --3way "/tmp/pr-${pr}.patch"; then
+                echo "OK: PR #${pr} applied"
+                applied="${applied} #${pr}"
+                printf '%s\n' "${pr}" >> "${applied_file}"
+                title=$(curl -fsSL \
+                  -H "Authorization: Bearer ${GH_TOKEN}" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/NuvioMedia/NuvioTV/pulls/${pr}" 2>/dev/null \
+                  | python3 -c 'import sys, json; print(" ".join(json.load(sys.stdin).get("title", "").split()))' 2>/dev/null || true)
+                if [ -n "${title}" ]; then
+                  printf -- "- #%s — %s\n" "${pr}" "${title}" >> "${new_md}"
+                else
+                  printf -- "- #%s\n" "${pr}" >> "${new_md}"
+                fi
+              else
+                echo "SKIP: PR #${pr} conflicted or already applied"
+                git am --abort || true
+                skipped="${skipped} #${pr}"
+              fi
+            else
+              echo "SKIP: PR #${pr} patch could not be downloaded"
+              skipped="${skipped} #${pr}"
+            fi
+          done
+
+          echo "Applied extra PRs:${applied:- none}"
+          echo "Skipped extra PRs:${skipped:- none}"
+
+      - name: Point in-app updater and side-by-side app name to ArcNuvio
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          sed -i -E 's|("GITHUB_OWNER",[[:space:]]*"\\")[^"\\]*(\\"")|\1'"${owner}"'\2|' app/build.gradle.kts
+          sed -i -E 's|("GITHUB_REPO",[[:space:]]*"\\")[^"\\]*(\\"")|\1'"${repo}"'\2|' app/build.gradle.kts
+          sed -i -E 's|("GITHUB_REPO_NEW_NAME",[[:space:]]*"\\")[^"\\]*(\\"")|\1'"${repo}"'\2|' app/build.gradle.kts
+          sed -i -E 's|(applicationId[[:space:]]*=[[:space:]]*")[^"]+(")|\1com.nuvio.tv.arcnuvio\2|' app/build.gradle.kts
+          find app/src/main/res -name 'strings.xml' -exec sed -i -E 's|(<string name="app_name">)[^<]+(</string>)|\1ArcNuvio\2|g' {} +
+          grep -nE 'applicationId|GITHUB_OWNER|GITHUB_REPO' app/build.gradle.kts || true
+
+      - name: Compute release version and versionCode
+        id: ver
+        run: |
+          base="1.2.0-arc.9.1"
+          base_re=$(printf '%s' "${base}" | sed -e 's/[.]/\\./g' -e 's/[+]/\\+/g')
+          last=$(gh release list -R "${GITHUB_REPOSITORY}" --limit 200 --json tagName --jq '.[].tagName' 2>/dev/null | sed -nE "s/^${base_re}\.([0-9]+)$/\1/p" | sort -n | tail -1 || true)
+          rev=$(( ${last:-0} + 1 ))
+          tag="${base}.${rev}"
+          vcode=$(( 1705 + rev ))
+          echo "Computed release tag='${tag}' versionCode='${vcode}'"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
+          echo "rev=${rev}" >> "$GITHUB_OUTPUT"
+          echo "vcode=${vcode}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Supabase and tracking properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+        run: |
+          if [ -n "${LOCAL_PROPERTIES_BASE64}" ]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | tr -d '\r\n ' | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+          set_prop() {
+            local key="$1"
+            local val="$(printf '%s' "$2" | tr -d '\r\n "')"
+            if [ -n "${val}" ]; then
+              sed -i -E "/^[[:space:]]*${key}[[:space:]]*=/d" local.properties
+              printf '\n%s=%s\n' "${key}" "${val}" >> local.properties
+              echo "OK: ${key} injected"
+            fi
+          }
+
+          set_prop NUVIO_SUPABASE_URL "${NUVIO_SUPABASE_URL}"
+          set_prop NUVIO_SUPABASE_ANON_KEY "${NUVIO_SUPABASE_ANON_KEY}"
+          set_prop NUVIO_SUPABASE_FALLBACK_URL "${NUVIO_SUPABASE_FALLBACK_URL}"
+          set_prop TRAKT_CLIENT_ID "${TRAKT_CLIENT_ID}"
+          set_prop TRAKT_CLIENT_SECRET "${TRAKT_CLIENT_SECRET}"
+          set_prop SIMKL_CLIENT_ID "${SIMKL_CLIENT_ID}"
+          set_prop MDBLIST_CLIENT_ID "${MDBLIST_CLIENT_ID}"
+          set_prop WETRAKR_CLIENT_ID "${WETRAKR_CLIENT_ID}"
+          set_prop TMDB_API_KEY "${TMDB_API_KEY}"
+          set_prop TVDB_API_KEY "${TVDB_API_KEY}"
+
+          if ! grep -Eq '^[[:space:]]*NUVIO_SUPABASE_URL[[:space:]]*=[[:space:]]*.+$' local.properties; then
+            echo "::error::Missing secret NUVIO_SUPABASE_URL (or LOCAL_PROPERTIES_BASE64)" >&2
+            exit 1
+          fi
+          if ! grep -Eq '^[[:space:]]*NUVIO_SUPABASE_ANON_KEY[[:space:]]*=[[:space:]]*.+$' local.properties; then
+            echo "::error::Missing secret NUVIO_SUPABASE_ANON_KEY (or LOCAL_PROPERTIES_BASE64)" >&2
+            exit 1
+          fi
+
+      - name: Patch TraktAuthService for PKCE when TRAKT_CLIENT_SECRET is empty
+        run: |
+          if grep -Eq '^[[:space:]]*TRAKT_CLIENT_SECRET[[:space:]]*=[[:space:]]*.+$' local.properties; then
+            echo "INFO: TRAKT_CLIENT_SECRET is set; skipping PKCE patch"
+            exit 0
+          fi
+          FILE=$(find app/src -name "TraktAuthService.kt" | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "::warning::TraktAuthService.kt not found"
+            exit 0
+          fi
+          echo "Patching $FILE for PKCE"
+          python3 - "$FILE" << 'EOF'
+          import sys, re
+
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              code = f.read()
+
+          patterns = [
+              (r'&&\s*BuildConfig\.TRAKT_CLIENT_SECRET\.isNotBlank\(\)', ''),
+              (r'BuildConfig\.TRAKT_CLIENT_SECRET\.isNotBlank\(\)\s*&&', ''),
+              (r'&&\s*clientSecret\.isNotBlank\(\)', ''),
+              (r'clientSecret\.isNotBlank\(\)\s*&&', ''),
+          ]
+          for pat, repl in patterns:
+              code, n = re.subn(pat, repl, code)
+              if n > 0:
+                  print(f"Applied pattern: {pat} ({n} replacement(s))")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(code)
+          EOF
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure permanent signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MY_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.MY_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.MY_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "${KEYSTORE_BASE64}" ] || [ -z "${KEY_ALIAS}" ] || [ -z "${KEYSTORE_PASSWORD}" ]; then
+            echo "::error::Missing signing secret(s): MY_KEYSTORE_BASE64, MY_KEY_ALIAS, or MY_KEYSTORE_PASSWORD" >&2
+            exit 1
+          fi
+
+          keystore_path="${GITHUB_WORKSPACE}/nuviotv.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 --decode > "${keystore_path}"
+          if [ ! -s "${keystore_path}" ]; then
+            echo "::error::Decoded keystore file is empty" >&2
+            exit 1
+          fi
+
+          echo "NUVIO_RELEASE_STORE_FILE=${keystore_path}" >> "$GITHUB_ENV"
+          echo "NUVIO_RELEASE_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "NUVIO_RELEASE_STORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          echo "NUVIO_RELEASE_KEY_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+
+      - name: Verify Usenet Android sidecars
+        run: |
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build signed Release APKs
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          VCODE: ${{ steps.ver.outputs.vcode }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleFullRelease \
+            -ParcVersionName="${TAG}" \
+            -ParcVersionCode="${VCODE}" \
+            --stacktrace
+
+      - name: Publish GitHub Release
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          BASE: ${{ steps.ver.outputs.base }}
+          REV: ${{ steps.ver.outputs.rev }}
+          VCODE: ${{ steps.ver.outputs.vcode }}
+        run: |
+          mapfile -t apks < <(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No release APKs produced!" >&2
+            exit 1
+          fi
+
+          notes_file="/tmp/release-notes.md"
+          {
+            echo "Custom signed side-by-side build (**ArcNuvio**, package \`com.nuvio.tv.arcnuvio\`) based on **Nuvio Arc ${BASE}** (rev ${REV})."
+            echo ""
+            echo "### Highlights"
+            echo "- Usenet Live Monitor overlay & player controls button (Classic, V2, and Custom layouts)"
+            echo "- Modern Player HUD overlay styling preserving all Nuvio Arc telemetry"
+            echo "- Curated upstream PRs merged from MONuvio with all conflicts resolved"
+            if [ -s /tmp/new_prs.md ]; then
+              echo ""
+              echo "### Extra upstream PRs applied in this build"
+              cat /tmp/new_prs.md
+            fi
+            echo ""
+            echo "<!-- nuvio-fork-version-code: ${VCODE} -->"
+          } > "${notes_file}"
+
+          if [ ! -s /tmp/applied-prs.txt ]; then
+            echo "none" > /tmp/applied-prs.txt
+          fi
+
+          gh release create "${TAG}" \
+            -R "${GITHUB_REPOSITORY}" \
+            --title "ArcNuvio ${BASE} (rev ${REV})" \
+            --notes-file "${notes_file}" \
+            --latest \
+            "${apks[@]}" \
+            /tmp/applied-prs.txt

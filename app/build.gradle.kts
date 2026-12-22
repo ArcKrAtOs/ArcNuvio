@@ -133,12 +133,12 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.nuvio.tv.test"
+        applicationId = "com.nuvio.tv.arcnuvio"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull() ?: 1568
-        versionName = providers.gradleProperty("arcVersionName").orNull ?: "1.1.0-nt.9.2"
+        versionCode = providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull() ?: 1706
+        versionName = providers.gradleProperty("arcVersionName").orNull ?: "1.2.0-arc.9.1.1"
         // Optional -PnuvioAppIdSuffix=.name installs a local test build next to the main app.
         providers.gradleProperty("nuvioAppIdSuffix").orNull?.takeIf { it.isNotBlank() }?.let {
             applicationIdSuffix = it
@@ -199,10 +199,10 @@ android {
         buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
         buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
 
-        // One beta stream for this fork, including GitHub prereleases.
-        buildConfigField("String", "GITHUB_OWNER", "\"ysosrs123\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioTV-Fork\"")
-        buildConfigField("String", "GITHUB_REPO_NEW_NAME", "\"Nuvio-Arc\"")
+        // One release stream for ArcNuvio, including GitHub prereleases.
+        buildConfigField("String", "GITHUB_OWNER", "\"ArcKrAtOs\"")
+        buildConfigField("String", "GITHUB_REPO", "\"ArcNuvio\"")
+        buildConfigField("String", "GITHUB_REPO_NEW_NAME", "\"ArcNuvio\"")
         buildConfigField("boolean", "UPDATE_CHECK_ENABLED", "true")
     }
 
