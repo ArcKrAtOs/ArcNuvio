@@ -38,7 +38,9 @@ internal class PlaybackThermalSampler(
         /** Normalised distance to severe throttling (1.0 = severe), when the HAL serves it. */
         val headroom: Float?,
         /** SKIN severe threshold for this model, when known. */
-        val skinLimitC: Float? = null
+        val skinLimitC: Float? = null,
+        /** Framework thermal status reported by PowerManager. */
+        val thermalStatus: Int = PowerManager.THERMAL_STATUS_NONE
     )
 
     private val powerManager = context.applicationContext
@@ -57,7 +59,17 @@ internal class PlaybackThermalSampler(
         val celsius = readSysfsCelsius()
         if (celsius != null) return Reading(celsius = celsius, headroom = null)
         val headroom = heldHeadroom(readHeadroom()) ?: return null
-        return Reading(celsius = null, headroom = headroom, skinLimitC = SKIN_SEVERE_C_BY_MODEL[model])
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { powerManager?.currentThermalStatus }.getOrNull() ?: PowerManager.THERMAL_STATUS_NONE
+        } else {
+            PowerManager.THERMAL_STATUS_NONE
+        }
+        return Reading(
+            celsius = null,
+            headroom = headroom,
+            skinLimitC = SKIN_SEVERE_C_BY_MODEL[model],
+            thermalStatus = thermalStatus
+        )
     }
 
     internal fun heldHeadroom(fresh: Float?): Float? {
@@ -139,6 +151,9 @@ internal fun thermalStatsRow(reading: PlaybackThermalSampler.Reading): StatsRow?
         return StatsRow(CHIP_TEMP_LABEL, String.format(java.util.Locale.ROOT, "%.1f °C", celsius), dot)
     }
     val headroom = reading.headroom ?: return null
+    if (!headroom.isNaN() && headroom > 2.0f && reading.thermalStatus == PowerManager.THERMAL_STATUS_NONE) {
+        return StatsRow(DEVICE_TEMP_LABEL, "normal", StatsDot.GOOD)
+    }
     val dot = when {
         headroom < t.THERMAL_HEADROOM_WARN -> StatsDot.GOOD
         headroom < t.THERMAL_HEADROOM_BAD -> StatsDot.WARN
