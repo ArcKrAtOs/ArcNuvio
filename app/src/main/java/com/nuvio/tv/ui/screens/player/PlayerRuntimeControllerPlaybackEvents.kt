@@ -3294,6 +3294,61 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
     val videoCodec = activeVideoFormat?.let { format ->
         CustomDefaultTrackNameProvider.resolveCodecName(format.sampleMimeType, format.codecs)
     } ?: currentVideoCodec
+    val videoDolbyVisionInfo = if (currentInternalPlayerEngine == com.nuvio.tv.data.local.InternalPlayerEngine.EXOPLAYER) {
+        val effectiveMime = activeVideoFormat?.sampleMimeType ?: currentVideoTrackMimeType
+        val effectiveCodecs = activeVideoFormat?.codecs ?: currentVideoTrackCodecs
+        val effectiveColorTransfer = activeVideoFormat?.colorInfo?.colorTransfer ?: currentVideoTrackColorTransfer
+        val codecProfile = effectiveCodecs?.trim()?.lowercase()?.let {
+            Regex("^(?:dvhe|dvh1|dvav|dva1|dav1)\\.(\\d+)\\.").find(it)?.groupValues?.get(1)?.toIntOrNull()
+        }
+        val effectiveProfile = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSourceProfile() ?: codecProfile
+        if (effectiveProfile != null) {
+            val elLabel = when (com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastElType()) {
+                1 -> "MEL"
+                2 -> "FEL"
+                else -> null
+            }
+            val profilePart = when (effectiveProfile) {
+                7 -> if (elLabel != null) "Profile 7 $elLabel" else "Profile 7"
+                8 -> {
+                    val sub = when (effectiveColorTransfer) {
+                        androidx.media3.common.C.COLOR_TRANSFER_ST2084 -> "8.1"
+                        androidx.media3.common.C.COLOR_TRANSFER_HLG -> "8.4"
+                        androidx.media3.common.C.COLOR_TRANSFER_SDR -> "8.2"
+                        else -> "8"
+                    }
+                    "Profile $sub"
+                }
+                else -> "Profile $effectiveProfile"
+            }
+            val convertedToDv81 = com.nuvio.tv.core.player.DoviBridge.getConversionSuccessCount() > 0L ||
+                com.nuvio.tv.core.player.DolbyVisionConversionStats.getCodecStringRewriteCount() > 0L
+            val conversionMode = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSelectedConversionMode()
+            val isHevcBaseLayer =
+                (effectiveMime != null && effectiveMime.equals(androidx.media3.common.MimeTypes.VIDEO_H265, ignoreCase = true)) ||
+                    (isMapDv7ToHevcActiveForCurrentPlayback && effectiveProfile == 7)
+            val targetSuffix = when {
+                isHevcBaseLayer -> {
+                    val fallbackFormat = when (effectiveColorTransfer) {
+                        androidx.media3.common.C.COLOR_TRANSFER_HLG -> "HLG"
+                        androidx.media3.common.C.COLOR_TRANSFER_SDR -> "SDR"
+                        else -> "HDR10"
+                    }
+                    " → $fallbackFormat"
+                }
+                convertedToDv81 && conversionMode != 0 -> {
+                    val targetProfile = if (conversionMode == 3) "8.4" else "8.1"
+                    if (effectiveProfile != 8 || targetProfile == "8.4") " → $targetProfile" else ""
+                }
+                else -> ""
+            }
+            "$profilePart$targetSuffix"
+        } else {
+            null
+        }
+    } else {
+        null
+    }
 
     // Prefer the renderer's live format for the audio codec label: the dvmkv extractor
     // publishes a provisional core-DTS mime and may refine it to DTS-HD only after the
@@ -3314,6 +3369,7 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         filename = currentFilename,
         fileSize = currentVideoSize,
         videoCodec = videoCodec,
+        videoDolbyVisionInfo = videoDolbyVisionInfo,
         videoWidth = videoWidth,
         videoHeight = videoHeight,
         videoFrameRate = state.detectedFrameRate.takeIf { it > 0f },

@@ -311,7 +311,7 @@ internal fun <T> List<T>.replaceOrAdd(value: T, id: (T) -> String): List<T> =
 /** 1 is the highest priority. */
 val USENET_PRIORITIES = 1..5
 
-internal const val DEFAULT_USENET_ADDON_NAME_FORMAT = "Built-in Usenet"
+internal const val DEFAULT_USENET_ADDON_NAME_FORMAT = "{indexer.name}"
 internal const val MAX_USENET_ADDON_NAME_LENGTH = 120
 internal const val USENET_INDEXER_NAME_TOKEN = "{indexer.name}"
 internal const val LEGACY_USENET_INDEXER_NAME_TOKEN = "{indexer}"
