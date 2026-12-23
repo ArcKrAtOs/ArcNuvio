@@ -161,7 +161,7 @@ private fun UsenetLiveMonitorCard(data: UsenetLiveMonitorSnapshot) {
                 Text(
                     text = buildString {
                         append("USENET LIVE")
-                        data.indexerName?.trim()?.takeIf { it.isNotEmpty() && !it.equals("Usenet", ignoreCase = true) }?.let {
+                        data.indexerName?.trim()?.replace(Regex("^built-in usenet\\s*", RegexOption.IGNORE_CASE), "")?.trim()?.takeIf { it.isNotEmpty() && !it.equals("Usenet", ignoreCase = true) }?.let {
                             append(" · ")
                             append(it)
                         }
