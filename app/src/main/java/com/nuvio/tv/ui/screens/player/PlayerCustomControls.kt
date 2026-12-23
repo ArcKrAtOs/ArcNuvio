@@ -168,6 +168,7 @@ internal fun PlayerCustomControls(
     val order = layout.focusOrder(deckAvailable)
     val fallback = layout.focusFallback(focus.lastFocused, deckAvailable)
     val scope = rememberCoroutineScope()
+    val usenetFocus = remember { FocusRequester() }
     val recoveryFocus = if (hasSeekTimeline) progressFocus else containerFocus
     var rowHeight by remember { mutableIntStateOf(0) }
     val bottomPadding = if (v2) 24.dp else 48.dp
@@ -263,10 +264,15 @@ internal fun PlayerCustomControls(
                     upFocus = if (hasSeekTimeline) progressFocus else progressUpFocus ?: containerFocus,
                     onBottom = actions.hide, onClick = ::invoke,
                     onLongClick = { playerControlHold(it, actions) },
-                    onFocused = { focus.lastFocused = it; actions.interaction() }, modifier = Modifier.weight(1f))
+                    onFocused = { focus.lastFocused = it; actions.interaction() },
+                    rightEdgeFocus = if (actions.usenetMonitor != null && !state.showMoreDialog) usenetFocus else null,
+                    modifier = Modifier.weight(1f))
                 actions.usenetMonitor?.let { toggleUsenet ->
                     val usenetTint = if (actions.usenetMonitorActive) Color(0xFF4CAF50) else Color.White
                     val upTarget = if (hasSeekTimeline) progressFocus else progressUpFocus ?: containerFocus
+                    // LEFT returns to the deck button the user came from (deck items use explicit focus links).
+                    val usenetLeft = (focus.lastFocused?.takeIf { it in order } ?: order.lastOrNull())
+                        ?.let(focus::target) ?: FocusRequester.Default
                     if (v2) {
                         com.nuvio.tv.ui.v2.player.V2StyledUtilityButton(
                             icon = Icons.Default.Dns,
@@ -274,6 +280,8 @@ internal fun PlayerCustomControls(
                             enabled = !warming,
                             onClick = toggleUsenet,
                             onFocused = actions.interaction,
+                            modifier = Modifier.focusProperties { left = usenetLeft },
+                            focus = usenetFocus,
                             up = upTarget,
                             contentColor = usenetTint
                         )
@@ -283,6 +291,8 @@ internal fun PlayerCustomControls(
                             contentDescription = "Usenet Live Monitor",
                             onClick = toggleUsenet,
                             enabled = !warming,
+                            focusRequester = usenetFocus,
+                            modifier = Modifier.focusProperties { left = usenetLeft },
                             upFocusRequester = upTarget,
                             onDownKey = actions.hide,
                             onFocused = actions.interaction,

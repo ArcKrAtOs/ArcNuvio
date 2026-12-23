@@ -60,6 +60,8 @@ internal fun PlayerControlDeck(
     onFocusLost: (PlayerControlAction) -> Unit = {},
     onSelectKey: ((PlayerControlAction, KeyEvent) -> Boolean)? = null,
     onPlan: (PlayerControlDeckPlan) -> Unit = {},
+    /** ArcNuvio: focus target for D-pad RIGHT past the deck's right edge (e.g. the Usenet Live Monitor button). */
+    rightEdgeFocus: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     var plan by remember { mutableStateOf(PlayerControlDeckPlan(emptyList(), 0, 0, 0, null)) }
@@ -88,7 +90,7 @@ internal fun PlayerControlDeck(
                 .focusProperties {
                     canFocus = enabled
                     left = plan.neighbour(action, PlayerControlDirection.LEFT)?.let(targets) ?: FocusRequester.Cancel
-                    right = plan.neighbour(action, PlayerControlDirection.RIGHT)?.let(targets) ?: FocusRequester.Cancel
+                    right = plan.neighbour(action, PlayerControlDirection.RIGHT)?.let(targets) ?: rightEdgeFocus ?: FocusRequester.Cancel
                     up = plan.neighbour(action, PlayerControlDirection.UP)?.let(targets) ?: upFocus ?: FocusRequester.Cancel
                     down = plan.neighbour(action, PlayerControlDirection.DOWN)?.let(targets) ?: FocusRequester.Cancel
                 }.onPreviewKeyEvent { event ->

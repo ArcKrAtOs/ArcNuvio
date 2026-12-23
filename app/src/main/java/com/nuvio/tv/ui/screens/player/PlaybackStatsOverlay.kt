@@ -11,6 +11,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -450,13 +453,13 @@ private fun StatsPanelLadder(
         }
         val backgrounds = backgroundSizes.mapIndexed { c, (backgroundWidth, height) ->
             subcompose("panel-$c") {
+                // ArcNuvio Modern HUD: opaque dark card + hairline border (readable over bright video).
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(if (isV2) Modifier.nuvioGlass(GlassRole.HUD) else Modifier.background(
-                            color = com.nuvio.tv.ui.v2.components.arcSurfaceColor(Color.Black.copy(alpha = 0.7f)),
-                            shape = panelShape
-                        ))
+                        .clip(ModernHudShape)
+                        .background(ModernHudPanelBrush)
+                        .border(1.dp, ModernHudBorder, ModernHudShape)
                 )
             }.first().measure(Constraints.fixed(backgroundWidth, height))
         }
@@ -496,19 +499,31 @@ private fun StatsPanelLadder(
 
 @Composable
 private fun StatsSectionHeader(group: StatsGroup, isV2: Boolean) {
+    val accent = modernHudAccent(group)
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)) {
-        Text(
-            text = group.header.uppercase(),
-            color = if (isV2) NuvioTheme.colors.TextSecondary else Color.White.copy(alpha = 0.5f),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.5.sp
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(10.dp)
+                    .background(accent, RoundedCornerShape(2.dp))
+            )
+            Text(
+                text = group.header.uppercase(),
+                color = accent,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(com.nuvio.tv.ui.v2.components.arcControlLine(Color.White.copy(alpha = 0.12f)))
+                .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent)))
         )
     }
 }
@@ -516,6 +531,11 @@ private fun StatsSectionHeader(group: StatsGroup, isV2: Boolean) {
 @Composable
 private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp = StatsLabelWidth) {
     val firstLine = rememberStatsFirstLineHeight()
+    val valueColor = when (row.dot) {
+        StatsDot.WARN -> ModernHudWarn
+        StatsDot.BAD -> ModernHudBad
+        else -> ModernHudValue
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
         verticalAlignment = Alignment.Top
@@ -529,10 +549,10 @@ private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp =
                     .size(6.dp)
                     .background(
                         color = when (row.dot) {
-                            StatsDot.GOOD -> NuvioTheme.colors.Success
-                            StatsDot.WARN -> NuvioTheme.colors.Warning
-                            StatsDot.BAD -> NuvioTheme.colors.Error
-                            StatsDot.NONE -> Color.Transparent
+                            StatsDot.GOOD -> ModernHudGood
+                            StatsDot.WARN -> ModernHudWarn
+                            StatsDot.BAD -> ModernHudBad
+                            StatsDot.NONE -> Color.White.copy(alpha = 0.10f)
                         },
                         shape = CircleShape
                     )
@@ -540,8 +560,9 @@ private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp =
         }
         Text(
             text = row.label,
-            color = Color.White.copy(alpha = 0.6f),
+            color = ModernHudLabel,
             fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(labelWidth)
         )
@@ -549,7 +570,7 @@ private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp =
             val oneLine = row.label == STRIP_FILE_LABEL
             Text(
                 text = if (oneLine) row.value else statsWrapFriendly(row.value),
-                color = Color.White,
+                color = valueColor,
                 fontSize = 10.sp,
                 lineHeight = with(LocalDensity.current) { firstLine.toSp() },
                 maxLines = if (oneLine) 1 else STRIP_VALUE_LINES,
@@ -560,7 +581,7 @@ private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp =
         } else if (row.marquee) {
             Text(
                 text = row.value,
-                color = Color.White,
+                color = valueColor,
                 fontSize = 10.sp,
                 maxLines = 1,
                 softWrap = false,
@@ -576,7 +597,7 @@ private fun StatsRowLine(row: StatsRow, strip: Boolean = false, labelWidth: Dp =
         } else {
             Text(
                 text = statsWrapFriendly(row.value),
-                color = Color.White,
+                color = valueColor,
                 fontSize = 10.sp,
                 maxLines = Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
@@ -594,7 +615,7 @@ internal val STRIP_KNOWN_LABELS: List<String> =
 @Composable
 private fun rememberStripLabelWidth(): Dp {
     val measurer = rememberTextMeasurer(cacheSize = 1)
-    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 10.sp))
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
     val density = LocalDensity.current
     return remember(style, density) {
         val widest = STRIP_KNOWN_LABELS.maxOf { measurer.measure(it, style, maxLines = 1).size.width }
@@ -687,4 +708,23 @@ internal fun statsRowKeys(rows: List<StatsRow>): List<String> {
         val n = seen.merge(row.label, 1, Int::plus) ?: 1
         if (n == 1) row.label else "${row.label}#$n"
     }
+}
+
+// ── ArcNuvio Modern HUD palette (matches the MONuvio Modern HUD) ──
+private val ModernHudShape = RoundedCornerShape(12.dp)
+private val ModernHudPanelBrush = Brush.verticalGradient(listOf(Color(0xEB121722), Color(0xE60A0D14)))
+private val ModernHudBorder = Color(0x33FFFFFF)
+private val ModernHudLabel = Color(0xFF8A94A6)
+private val ModernHudValue = Color(0xFFF0F4F8)
+private val ModernHudGood = Color(0xFF4CAF50)
+private val ModernHudWarn = Color(0xFFFFB300)
+private val ModernHudBad = Color(0xFFF44336)
+
+private fun modernHudAccent(group: StatsGroup): Color = when (group) {
+    StatsGroup.PLAYBACK -> Color(0xFF38BDF8)
+    StatsGroup.SOURCE -> Color(0xFF66BB6A)
+    StatsGroup.VIDEO -> Color(0xFFA78BFA)
+    StatsGroup.AUDIO -> Color(0xFFF472B6)
+    StatsGroup.NETWORK -> Color(0xFFFBBF24)
+    StatsGroup.SYSTEM -> Color(0xFF94A3B8)
 }
