@@ -336,6 +336,7 @@ fun PlayerScreen(
     var controlsButtonBlock by remember { mutableStateOf<ControlsTitleBlock?>(null) }
     var reportCodeVisible by remember { mutableStateOf(false) }
     var showUsenetLiveMonitor by remember { mutableStateOf(false) }
+    var lastInfoKeyPressAtMs by remember { mutableStateOf(0L) }
     val activeStreamUrl = uiState.currentStreamUrl?.takeIf { it.isNotBlank() } ?: viewModel.getCurrentStreamUrl()
     val isUsenetStream = UsenetSidecar.isSessionUrl(activeStreamUrl)
     val reportMarkFocusRequester = remember { FocusRequester() }
@@ -1083,6 +1084,7 @@ fun PlayerScreen(
                 true
             }
             RemoteButtonJob.INFO -> {
+                lastInfoKeyPressAtMs = native.eventTime
                 hideControlsAfterStreamInfo = !uiState.showControls
                 restoreStreamInfoFocus = uiState.showControls && !isV2 && uiState.controlLayout == null
                 viewModel.onEvent(PlayerEvent.OnShowStreamInfo)
@@ -1292,7 +1294,14 @@ fun PlayerScreen(
                 }
                 if (uiState.showStreamInfoOverlay && remoteKey.action == KeyEvent.ACTION_DOWN && remoteKey.repeatCount == 0) {
                     remoteButtons.overrideFor(remoteKey.keyCode)?.takeIf { it.job == RemoteButtonJob.INFO }?.let { binding ->
+                        val isDoublePress = isUsenetStream &&
+                            lastInfoKeyPressAtMs > 0L &&
+                            (remoteKey.eventTime - lastInfoKeyPressAtMs) in 0L..650L
+                        lastInfoKeyPressAtMs = 0L
                         dismissStreamInfoOverlay()
+                        if (isDoublePress) {
+                            showUsenetLiveMonitor = !showUsenetLiveMonitor
+                        }
                         remoteHold.forget(remoteKey.keyCode)
                         remoteClaim.claim(remoteKey.keyCode, binding)
                         return@onPreviewKeyEvent true
