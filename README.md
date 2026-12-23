@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ysosrs123/NuvioTV-Fork/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ysosrs123/NuvioTV-Fork?include_prereleases&label=latest&style=flat-square"></a>
-  <a href="https://github.com/ysosrs123/NuvioTV-Fork/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ysosrs123/NuvioTV-Fork/total?style=flat-square"></a>
+  <a href="https://github.com/ArcKrAtOs/ArcNuvio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ArcKrAtOs/ArcNuvio?include_prereleases&label=latest&style=flat-square"></a>
+  <a href="https://github.com/ArcKrAtOs/ArcNuvio/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ArcKrAtOs/ArcNuvio/total?style=flat-square"></a>
   <a href="./LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-blue?style=flat-square"></a>
   <a href="https://www.reddit.com/r/NuvioForks/"><img alt="r/NuvioForks" src="https://img.shields.io/badge/chat-r%2FNuvioForks-orange?style=flat-square"></a>
 </p>
@@ -16,18 +16,18 @@
   <a href="#support-and-contact"><b>Support</b></a>
 </p>
 
-**Nuvio Arc** is my hobby fork of [NuvioTV](https://github.com/NuvioMedia/NuvioTV) for Android TV: a test bench for new ideas, built around picture quality, lossless sound, your own libraries and finding something to watch. It isn't a competitor to Nuvio and isn't meant to replace it. It's for people who like Nuvio and are happy to try new, largely untested features. If you want the dependable everyday app, use the official Nuvio.
+**ArcNuvio** is a custom build based on [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (by `ysosrs123`) and [NuvioTV](https://github.com/NuvioMedia/NuvioTV), adding **Usenet Live Monitor**, the **Modern Player HUD**, curated upstream fixes/features from MONuvio, and side-by-side installation (`com.nuvio.tv.arcnuvio`) with automatic in-app updates from this repository.
 
-Nuvio Arc is a media player. It doesn't host, provide or link to any content. You add your own sources, and you're responsible for making sure you're allowed to play what you add. See the [disclaimer](#disclaimer).
+ArcNuvio is a media player. It doesn't host, provide or link to any content. You add your own sources, and you're responsible for making sure you're allowed to play what you add. See the [disclaimer](#disclaimer).
 
 ## Install
 
-It installs next to the official Nuvio, and tells you when a new release is out.
+It installs side-by-side next to the official Nuvio, MONuvio, and Nuvio Arc (`com.nuvio.tv.arcnuvio`), and tells you when a new release is out.
 
 | Your box | [Downloader](https://www.aftvnews.com/downloader/) code | Direct download |
 |---|:--:|---|
-| **32-bit:** Fire TV Stick, Chromecast with Google TV, Xiaomi, Onn and many other Google TV boxes | **`2764920`** | [32-bit APK](https://github.com/ysosrs123/NuvioTV-Fork/releases/latest/download/app-full-armeabi-v7a-release.apk) |
-| **64-bit:** Nvidia Shield, Ugoos | **`4993875`** | [64-bit APK](https://github.com/ysosrs123/NuvioTV-Fork/releases/latest/download/app-full-arm64-v8a-release.apk) |
+| **32-bit:** Fire TV Stick, Chromecast with Google TV, Xiaomi, Onn and many other Google TV boxes | **`7480066`** | [32-bit APK](https://github.com/ArcKrAtOs/ArcNuvio/releases/latest/download/app-full-armeabi-v7a-release.apk) |
+| **64-bit:** Nvidia Shield, Ugoos | **`1220896`** | [64-bit APK](https://github.com/ArcKrAtOs/ArcNuvio/releases/latest/download/app-full-arm64-v8a-release.apk) |
 
 1. Install **Downloader** by AFTVnews from your box's app store.
 2. Allow it to install unknown apps in your box's settings.
