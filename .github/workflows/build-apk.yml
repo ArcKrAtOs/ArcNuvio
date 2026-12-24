@@ -79,12 +79,12 @@ jobs:
       - name: Compute release version and versionCode
         id: ver
         run: |
-          base="1.2.0-arc.9.1"
+          base="1.2.0-arc.9.2"
           base_re=$(printf '%s' "${base}" | sed -e 's/[.]/\\./g' -e 's/[+]/\\+/g')
           last=$(gh release list -R "${GITHUB_REPOSITORY}" --limit 200 --json tagName --jq '.[].tagName' 2>/dev/null | sed -nE "s/^${base_re}\.([0-9]+)$/\1/p" | sort -n | tail -1 || true)
           rev=$(( ${last:-0} + 1 ))
           tag="${base}.${rev}"
-          vcode=$(( 1705 + rev ))
+          vcode=$(( 1720 + rev ))
           echo "Computed release tag='${tag}' versionCode='${vcode}'"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
