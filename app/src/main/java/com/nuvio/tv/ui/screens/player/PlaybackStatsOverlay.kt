@@ -234,13 +234,15 @@ internal fun systemStatsRows(reading: SystemStatsReading): List<StatsRow> {
     // so this reads cpufreq instead: the SoC throttles by capping clock frequency, and the
     // cap (scaling_max_freq) dropping below the hardware max is the throttle signal. Red
     // when capped. Hidden when cpufreq is unreadable.
+    val thermalStatus = reading.thermal?.thermalStatus ?: android.os.PowerManager.THERMAL_STATUS_NONE
     reading.clock?.let { clock ->
-        val dot = if (clock.isThrottled) StatsDot.BAD else StatsDot.GOOD
+        val isThrottled = clock.isThrottled && thermalStatus != android.os.PowerManager.THERMAL_STATUS_NONE
+        val dot = if (isThrottled) StatsDot.BAD else StatsDot.GOOD
         rows += StatsRow(
             "CPU clock",
             String.format(
                 java.util.Locale.ROOT,
-                "%.2f GHz · cap %.2f GHz",
+                if (isThrottled) "%.2f GHz · cap %.2f GHz" else "%.2f GHz · max %.2f GHz",
                 clock.currentKHz / 1_000_000f,
                 clock.capKHz / 1_000_000f
             ),
