@@ -87,6 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1534,8 +1535,12 @@ private fun SearchInputField(
         var fieldValue by remember {
             mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
         }
+        var awaitingQueryLayout by remember { mutableStateOf(false) }
         val shownQuery = remember { arrayOf(query) }
         if (shownQuery[0] != query) {
+            // Removing a focused history row can return focus here before Compose measures
+            // the new text. The IME would look up the end cursor in the old, empty layout.
+            awaitingQueryLayout = fieldValue.text.isBlank() && query.isNotBlank()
             fieldValue = resyncSearchField(fieldValue, query)
             shownQuery[0] = query
         }
@@ -1559,8 +1564,13 @@ private fun SearchInputField(
                     focused = fieldFocused, shape = RoundedCornerShape(NuvioTheme.radii.md)) else Modifier)
                 .focusRequester(searchFocusRequester)
                 .focusProperties {
-                    canFocus = isScreenActive
+                    canFocus = isScreenActive && !awaitingQueryLayout
                 }
+                .then(
+                    if (awaitingQueryLayout) {
+                        Modifier.onGloballyPositioned { awaitingQueryLayout = false }
+                    } else Modifier
+                )
                 .onFocusChanged { focusState ->
                     fieldFocused = focusState.isFocused
                     if (focusState.isFocused) focusGainedAtMs = SystemClock.uptimeMillis()
