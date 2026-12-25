@@ -90,19 +90,33 @@ private data class UsenetLiveMonitorSnapshot(
     val rows: List<UsenetMonitorProviderRow>
 )
 
+internal enum class UsenetMonitorMode {
+    OFF,
+    FULL,
+    MINI;
+
+    fun next(): UsenetMonitorMode = when (this) {
+        OFF -> FULL
+        FULL -> MINI
+        MINI -> OFF
+    }
+}
+
 @Composable
 internal fun UsenetLiveMonitorOverlay(
     visible: Boolean,
     streamUrl: String?,
     indexerName: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mode: UsenetMonitorMode = UsenetMonitorMode.FULL
 ) {
     val context = LocalContext.current
     val sampler = remember { UsenetLiveMonitorSampler(context) }
     var snapshot by remember { mutableStateOf<UsenetLiveMonitorSnapshot?>(null) }
+    val active = visible && mode != UsenetMonitorMode.OFF
 
-    LaunchedEffect(visible, streamUrl, indexerName) {
-        if (!visible) return@LaunchedEffect
+    LaunchedEffect(active, streamUrl, indexerName) {
+        if (!active) return@LaunchedEffect
         while (true) {
             snapshot = withContext(Dispatchers.IO) {
                 sampler.sample(streamUrl, indexerName)
@@ -112,13 +126,102 @@ internal fun UsenetLiveMonitorOverlay(
     }
 
     AnimatedVisibility(
-        visible = visible && snapshot != null,
+        visible = active && snapshot != null,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = modifier
     ) {
         snapshot?.let { data ->
-            UsenetLiveMonitorCard(data)
+            when (mode) {
+                UsenetMonitorMode.MINI -> UsenetLiveMonitorMiniPill(data)
+                UsenetMonitorMode.FULL -> UsenetLiveMonitorCard(data)
+                UsenetMonitorMode.OFF -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsenetLiveMonitorMiniPill(data: UsenetLiveMonitorSnapshot) {
+    val isDownloading = data.totalSpeedMBs >= 0.05 || data.activeProviderCount > 0
+    val statusDotColor = when {
+        data.failureReason != null -> Color(0xFFF44336)
+        data.totalMissing > data.filledArticles -> Color(0xFFFFB300)
+        isDownloading -> Color(0xFF4CAF50)
+        else -> Color(0xFF9E9E9E)
+    }
+    val speedText = if (data.totalSpeedMBs >= 0.05) {
+        val mbps = data.totalSpeedMBs * 8.0
+        String.format(Locale.US, "↓ %.1f MB/s (%.0f Mbps)", data.totalSpeedMBs, mbps)
+    } else {
+        "IDLE · 0.0 MB/s (0 Mbps)"
+    }
+    val activeText = "${data.activeProviderCount}/${data.rows.size}"
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xD60C1017))
+            .border(
+                1.dp,
+                if (data.totalMissing > data.filledArticles) Color(0x66FFB300) else Color(0x33FFFFFF),
+                RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(statusDotColor)
+        )
+        Text(
+            text = speedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (data.totalSpeedMBs >= 0.05) Color(0xFF4CAF50) else Color(0xFF9AA4B2)
+        )
+        Text(
+            text = "·",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            color = Color(0xFF6B7685)
+        )
+        Text(
+            text = activeText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFCFD8E3)
+        )
+        data.overallCompletion?.let { pct ->
+            val missingColor = when {
+                data.failureReason != null -> Color(0xFFF44336)
+                data.totalMissing > data.filledArticles -> Color(0xFFFFB300)
+                data.totalMissing > 0L -> Color(0xFFFFD54F)
+                else -> Color(0xFFCFD8E3)
+            }
+            val artText = if (data.totalMissing > 0L) {
+                String.format(Locale.US, "Art %.1f%% (%dm)", pct, data.totalMissing)
+            } else {
+                String.format(Locale.US, "Art %.1f%%", pct)
+            }
+            Text(
+                text = "·",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                color = Color(0xFF6B7685)
+            )
+            Text(
+                text = artText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = if (data.totalMissing > 0L) FontWeight.Bold else FontWeight.Normal,
+                color = missingColor
+            )
         }
     }
 }
@@ -210,23 +313,32 @@ private fun UsenetLiveMonitorCard(data: UsenetLiveMonitorSnapshot) {
                 fontSize = 10.sp,
                 color = Color(0xFF9AA4B2)
             )
+            Text(
+                text = "${data.activeProviderCount}/${data.rows.size} active",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = if (data.activeProviderCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (data.activeProviderCount > 0) Color(0xFF4CAF50) else Color(0xFF9AA4B2)
+            )
             data.overallCompletion?.let { pct ->
+                val hasMissingWarning = data.totalMissing > data.filledArticles
                 val artColor = when {
                     data.failureReason != null -> Color(0xFFF44336)
-                    data.totalMissing > data.filledArticles -> Color(0xFFFFB300)
+                    hasMissingWarning -> Color(0xFFFFB300)
+                    data.totalMissing > 0L -> Color(0xFFFFD54F)
                     else -> Color(0xFFCFD8E3)
                 }
                 val artText = when {
                     data.filledArticles > 0L -> String.format(
                         Locale.US,
-                        "Art %.1f%% (%dm/%df)",
+                        if (hasMissingWarning) "⚠ Art %.1f%% (%dm/%df)" else "Art %.1f%% (%dm/%df)",
                         pct,
                         data.totalMissing,
                         data.filledArticles
                     )
                     data.totalMissing > 0L -> String.format(
                         Locale.US,
-                        "Art %.1f%% (%dm)",
+                        "⚠ Art %.1f%% (%dm missing)",
                         pct,
                         data.totalMissing
                     )
@@ -236,6 +348,7 @@ private fun UsenetLiveMonitorCard(data: UsenetLiveMonitorSnapshot) {
                     text = artText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
+                    fontWeight = if (data.totalMissing > 0L) FontWeight.Bold else FontWeight.Normal,
                     color = artColor
                 )
             }

@@ -41,6 +41,8 @@ class RatingViewModel @Inject constructor(
 
     fun current(media: TrackingMediaReference): TrackingRatingState = ratings.current(media)
 
+    fun currentSource(): TrackingProviderId? = ratings.source.value
+
     suspend fun shouldAskAfterWatching(media: TrackingMediaReference): Boolean = ratings.shouldAskAfterWatching(media)
 
     fun markAfterWatchHandled(media: TrackingMediaReference) = ratings.markAfterWatchHandled(media)

@@ -1256,7 +1256,9 @@ private fun PlaybackNavHost(
                                 ?.toBooleanStrictOrNull() == true
                             val focusSeason = args?.getString("season")?.toIntOrNull()
                             val focusEpisode = args?.getString("episode")?.toIntOrNull()
-                            val playedVideoId = args?.getString("videoId")
+                            val playedVideoId = backStackEntry.savedStateHandle.get<String>("lastPlayedVideoId")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: args?.getString("videoId")
                             if (contentId.isNotBlank()) {
                                 val detailEntry = navController.currentBackStack.value
                                     .lastOrNull {
@@ -1320,6 +1322,7 @@ private fun PlaybackNavHost(
                         launchSingleTop = true
                     }
                 },
+                onCurrentVideoIdChanged = { backStackEntry.savedStateHandle["lastPlayedVideoId"] = it },
                 onPlaybackErrorBack = { currentVideoId, currentSeason, currentEpisode ->
                     val args = backStackEntry.arguments
                     // After the player moved on to another episode, the Stream screen below it

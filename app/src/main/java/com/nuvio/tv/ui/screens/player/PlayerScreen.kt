@@ -289,7 +289,8 @@ fun PlayerScreen(
     onPlaybackEnded: ((nextVideoId: String?, nextSeason: Int?, nextEpisode: Int?, exitReason: PlayerExitReason?) -> Unit)? = null,
     onPlayRecommendation: (PostPlayRecommendation, manualSelection: Boolean) -> Unit = { _, _ -> },
     onOpenRecommendationDetails: (PostPlayRecommendation) -> Unit = {},
-    onOpenVideoSettings: (() -> Unit)? = null
+    onOpenVideoSettings: (() -> Unit)? = null,
+    onCurrentVideoIdChanged: (String?) -> Unit = {}
 ) {
     com.nuvio.tv.ui.v2.components.ObsidianGlass.MarkPlayer()
     val savedUiState by viewModel.uiState.collectAsState()
@@ -356,8 +357,13 @@ fun PlayerScreen(
     var controlsTitleBlock by remember { mutableStateOf<ControlsTitleBlock?>(null) }
     var controlsButtonBlock by remember { mutableStateOf<ControlsTitleBlock?>(null) }
     var reportCodeVisible by remember { mutableStateOf(false) }
-    var showUsenetLiveMonitor by remember { mutableStateOf(false) }
+    var usenetMonitorMode by remember { mutableStateOf(UsenetMonitorMode.OFF) }
+    val showUsenetLiveMonitor = usenetMonitorMode != UsenetMonitorMode.OFF
     var lastInfoKeyPressAtMs by remember { mutableStateOf(0L) }
+    var infoLongPressHandled by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.currentVideoId) {
+        onCurrentVideoIdChanged(uiState.currentVideoId)
+    }
     val activeStreamUrl = uiState.currentStreamUrl?.takeIf { it.isNotBlank() } ?: viewModel.getCurrentStreamUrl()
     val isUsenetStream = UsenetSidecar.isSessionUrl(activeStreamUrl)
     val reportMarkFocusRequester = remember { FocusRequester() }
@@ -417,19 +423,26 @@ fun PlayerScreen(
             type.equals("tv", ignoreCase = true) ||
             type.equals("show", ignoreCase = true) ||
             type.equals("anime", ignoreCase = true)
-        val resolvedVideoId = videoId?.takeIf { it.isNotBlank() }
-            ?: if (isSeries && episode != null) season?.let { "$parentId:$it:$episode" } else null
+        val rateWholeSeries = isSeries &&
+            uiState.nextEpisode?.hasAired != true &&
+            ratingViewModel.currentSource() == com.nuvio.tv.core.tracking.TrackingProviderId.SIMKL
+        val resolvedVideoId = if (rateWholeSeries) {
+            null
+        } else {
+            videoId?.takeIf { it.isNotBlank() }
+                ?: if (isSeries && episode != null) season?.let { "$parentId:$it:$episode" } else null
+        }
         val media = com.nuvio.tv.core.tracking.buildTrackingMediaReference(
             contentType = type,
             parentMetaId = parentId,
             videoId = resolvedVideoId,
             title = title,
             releaseInfo = releaseYear,
-            seasonNumber = if (isSeries) season else null,
-            episodeNumber = if (isSeries) episode else null,
-            episodeTitle = if (isSeries) episodeTitle else null
+            seasonNumber = if (isSeries && !rateWholeSeries) season else null,
+            episodeNumber = if (isSeries && !rateWholeSeries) episode else null,
+            episodeTitle = if (isSeries && !rateWholeSeries) episodeTitle else null
         )
-        val subtitle = if (isSeries && season != null && episode != null) {
+        val subtitle = if (isSeries && !rateWholeSeries && season != null && episode != null) {
             val epLabel = "S$season E$episode"
             val epTitle = episodeTitle?.trim()?.takeIf { it.isNotEmpty() }
             if (epTitle != null) "$epLabel · $epTitle" else epLabel
@@ -684,6 +697,8 @@ fun PlayerScreen(
             viewModel.onEvent(PlayerEvent.OnDismissStillWatchingPrompt)
         } else if (uiState.showPlaybackStatsOverlay) {
             viewModel.onEvent(PlayerEvent.OnTogglePlaybackStats)
+        } else if (showUsenetLiveMonitor && isUsenetStream) {
+            usenetMonitorMode = UsenetMonitorMode.OFF
         } else if (uiState.showControls) {
             viewModel.hideControls()
         } else {
@@ -1431,6 +1446,24 @@ fun PlayerScreen(
 
                 val remoteKey = keyEvent.nativeKeyEvent
                 val firstDown = remoteKey.action == KeyEvent.ACTION_DOWN && remoteKey.repeatCount == 0
+                val isInfoKey = remoteButtons.overrideFor(remoteKey.keyCode)?.job == RemoteButtonJob.INFO
+                if (isInfoKey && remoteKey.action == KeyEvent.ACTION_DOWN && remoteKey.repeatCount == 1) {
+                    infoLongPressHandled = true
+                    lastInfoKeyPressAtMs = 0L
+                    if (uiState.showStreamInfoOverlay) dismissStreamInfoOverlay()
+                    if (uiState.playerStatsHudButtonAvailable) {
+                        viewModel.onEvent(PlayerEvent.OnTogglePlayerStatsHud)
+                    }
+                    remoteHold.forget(remoteKey.keyCode)
+                    return@onPreviewKeyEvent true
+                }
+                if (isInfoKey && infoLongPressHandled) {
+                    if (remoteKey.action == KeyEvent.ACTION_UP) {
+                        infoLongPressHandled = false
+                        remoteClaim.release()
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 remoteClaim.bindingFor(remoteKey.keyCode)?.let { binding ->
                     if (firstDown) {
                         remoteClaim.release()
@@ -1448,7 +1481,7 @@ fun PlayerScreen(
                         lastInfoKeyPressAtMs = 0L
                         dismissStreamInfoOverlay()
                         if (isDoublePress) {
-                            showUsenetLiveMonitor = !showUsenetLiveMonitor
+                            usenetMonitorMode = usenetMonitorMode.next()
                         }
                         remoteHold.forget(remoteKey.keyCode)
                         remoteClaim.claim(remoteKey.keyCode, binding)
@@ -2237,6 +2270,7 @@ fun PlayerScreen(
                 visible = showUsenetLiveMonitor && isUsenetStream && uiState.error == null && !postPlayRecommendationState.isVisible,
                 streamUrl = activeStreamUrl,
                 indexerName = uiState.currentStreamAddonName,
+                mode = usenetMonitorMode,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = NuvioTheme.spacing.xl, top = usenetMonitorTopPadding)
@@ -2656,7 +2690,11 @@ fun PlayerScreen(
                     onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
                     onToggleUsenetMonitor = if (isUsenetStream) {
                         {
-                            showUsenetLiveMonitor = !showUsenetLiveMonitor
+                            usenetMonitorMode = if (usenetMonitorMode == UsenetMonitorMode.OFF) {
+                                UsenetMonitorMode.FULL
+                            } else {
+                                UsenetMonitorMode.OFF
+                            }
                             viewModel.scheduleHideControls()
                             viewModel.onUserInteraction()
                         }
