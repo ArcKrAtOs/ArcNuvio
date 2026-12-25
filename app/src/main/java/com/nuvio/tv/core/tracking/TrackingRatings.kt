@@ -68,6 +68,7 @@ class TrackingRatings @Inject constructor(
 ) {
     private val providersById = providers.associateBy(TrackingRatingProvider::providerId)
     private val recent = MutableStateFlow<Map<String, Double?>>(emptyMap())
+    private val recentAfterWatchHandled = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val source: StateFlow<TrackingProviderId?> = settings.ratingSource
@@ -122,9 +123,21 @@ class TrackingRatings @Inject constructor(
         withTimeoutOrNull(SOURCE_APPLY_TIMEOUT_MS) { rateAfterWatching.first { it == enabled } }
     }
 
+    fun markAfterWatchHandled(media: TrackingMediaReference) {
+        val now = System.currentTimeMillis()
+        recentAfterWatchHandled.entries.removeIf { now - it.value >= AFTER_WATCH_DEDUP_MS }
+        recentAfterWatchHandled[media.afterWatchKey()] = now
+    }
+
     /** Whether to offer a rating for [media] now that it has been watched to the end. */
-    suspend fun shouldAskAfterWatching(media: TrackingMediaReference): Boolean =
-        rateAfterWatching.value && shouldAskForRating(observe(media), AFTER_WATCH_SETTLE_MS)
+    suspend fun shouldAskAfterWatching(media: TrackingMediaReference): Boolean {
+        if (!rateAfterWatching.value) return false
+        val handledAt = recentAfterWatchHandled[media.afterWatchKey()]
+        if (handledAt != null && System.currentTimeMillis() - handledAt < AFTER_WATCH_DEDUP_MS) {
+            return false
+        }
+        return shouldAskForRating(observe(media), AFTER_WATCH_SETTLE_MS)
+    }
 
     suspend fun setRateOnAllServices(enabled: Boolean) {
         settings.setRateOnAllServices(enabled)
@@ -160,10 +173,23 @@ class TrackingRatings @Inject constructor(
         }
     }
 
+    private fun TrackingMediaReference.afterWatchKey(): String = buildString {
+        append(profiles.activeProfileId.value)
+        append(':')
+        append(stableKey)
+        episode?.let {
+            append(':')
+            append(it.season ?: -1)
+            append(':')
+            append(it.number)
+        }
+    }
+
     companion object {
         const val MAX = 10
         private const val SOURCE_APPLY_TIMEOUT_MS = 2_000L
         private const val AFTER_WATCH_SETTLE_MS = 1_200L
+        private const val AFTER_WATCH_DEDUP_MS = 30_000L
         private const val MIRROR_WAIT_MS = 3_000L
     }
 }

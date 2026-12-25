@@ -2801,6 +2801,41 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     }
                     nextEpisodeWarmup.handOver()
                 }
+                if (!userInitiated) {
+                    val finishedState = _uiState.value
+                    val finishedVideoId = currentVideoId ?: finishedState.currentVideoId
+                    val finishedSeason = currentSeason ?: finishedState.currentSeason
+                    val finishedEpisode = currentEpisode ?: finishedState.currentEpisode
+                    if (!finishedVideoId.isNullOrBlank()) {
+                        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+                        autoPlayRatingGate?.complete(Unit)
+                        autoPlayRatingGate = gate
+                        _uiState.update {
+                            it.copy(
+                                pendingAutoPlayRating = PendingAutoPlayRating(
+                                    contentType = contentType ?: it.contentType,
+                                    contentId = contentId,
+                                    videoId = finishedVideoId,
+                                    title = it.title,
+                                    releaseYear = year ?: it.releaseYear,
+                                    season = finishedSeason,
+                                    episode = finishedEpisode,
+                                    episodeTitle = currentEpisodeTitle ?: it.currentEpisodeTitle
+                                )
+                            )
+                        }
+                        try {
+                            gate.await()
+                        } finally {
+                            if (autoPlayRatingGate === gate) {
+                                autoPlayRatingGate = null
+                                _uiState.update {
+                                    if (it.pendingAutoPlayRating != null) it.copy(pendingAutoPlayRating = null) else it
+                                }
+                            }
+                        }
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         postPlayMode = null,

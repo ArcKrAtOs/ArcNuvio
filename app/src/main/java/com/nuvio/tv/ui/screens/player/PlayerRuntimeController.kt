@@ -703,6 +703,12 @@ class PlayerRuntimeController(
     /** Cancels previous TEXT-track bounce jobs when subtitle delay is adjusted repeatedly. */
     internal var subtitleTimingRefreshJob: Job? = null
     internal var nextEpisodeAutoPlayJob: Job? = null
+    internal var autoPlayRatingGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    internal fun completeAutoPlayRatingGate() {
+        autoPlayRatingGate?.complete(Unit)
+        autoPlayRatingGate = null
+        _uiState.update { if (it.pendingAutoPlayRating != null) it.copy(pendingAutoPlayRating = null) else it }
+    }
     internal val nextEpisodeWarmup = NextEpisodeWarmup()
     internal var mixCardPositionMs: Long = 0L
     internal var debridResolveJob: Job? = null

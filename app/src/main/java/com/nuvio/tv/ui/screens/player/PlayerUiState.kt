@@ -320,7 +320,8 @@ data class PlayerUiState(
     val isLive: Boolean = false,
     val playerNotice: String? = null,
     val aiSubtitles: AiSubtitleUi = AiSubtitleUi(),
-    val speechSubtitles: SpeechSubtitlesUi = SpeechSubtitlesUi()
+    val speechSubtitles: SpeechSubtitlesUi = SpeechSubtitlesUi(),
+    val pendingAutoPlayRating: PendingAutoPlayRating? = null
 ) {
     /** Subtitle style to render with, after applying the HDR override for the current video. */
     val effectiveSubtitleStyle: SubtitleStyleSettings
@@ -618,4 +619,15 @@ data class DiscTitle(
     val isFeature: Boolean,
     val audioLanguages: List<String> = emptyList(),
     val subtitleLanguages: List<String> = emptyList()
+)
+
+data class PendingAutoPlayRating(
+    val contentType: String?,
+    val contentId: String?,
+    val videoId: String,
+    val title: String,
+    val releaseYear: String?,
+    val season: Int?,
+    val episode: Int?,
+    val episodeTitle: String?
 )

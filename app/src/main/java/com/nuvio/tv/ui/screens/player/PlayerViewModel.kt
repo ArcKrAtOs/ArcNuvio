@@ -247,6 +247,10 @@ class PlayerViewModel @Inject constructor(
     val exoPlayer: ExoPlayer?
         get() = controller.exoPlayer
 
+    fun completeAutoPlayRatingGate() = controller.completeAutoPlayRatingGate()
+
+    fun getContentId(): String? = controller.contentId
+
     /** Called only on the player's application thread, by the two HUD samplers. */
     internal fun sampleVideoPresentation(): PlaybackVideoPresentation {
         val player = controller.exoPlayer ?: return PlaybackVideoPresentation.UNCONFIGURED
