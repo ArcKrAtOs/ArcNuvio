@@ -2159,9 +2159,15 @@ fun PlayerScreen(
                 )
             }
 
+            val pauseOverlayVisible = uiState.showPauseOverlay && uiState.error == null &&
+                !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible && !prepareVisible
+            val pauseTimeline = if (pauseOverlayVisible) {
+                viewModel.playbackTimeline.collectAsState().value
+            } else {
+                null
+            }
             PauseOverlay(
-                visible = uiState.showPauseOverlay && uiState.error == null &&
-                    !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible && !prepareVisible,
+                visible = pauseOverlayVisible,
                 onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
                 title = uiState.title,
                 logo = uiState.logo,
@@ -2173,6 +2179,8 @@ fun PlayerScreen(
                 description = uiState.description,
                 cast = uiState.castMembers,
                 showClock = !uiState.isLive && uiState.osdClockEnabled,
+                positionMs = pauseTimeline?.currentPosition ?: 0L,
+                durationMs = pauseTimeline?.duration ?: 0L,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2.5f)

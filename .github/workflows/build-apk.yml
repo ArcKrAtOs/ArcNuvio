@@ -26,7 +26,7 @@ jobs:
 
           # Curated MONuvio PRs are already merged cleanly in git.
           # Add future NuvioMedia/NuvioTV PR numbers here if desired.
-          PRS=()
+          PRS=(5446)
           applied=""
           skipped=""
           applied_file="/tmp/applied-prs.txt"
