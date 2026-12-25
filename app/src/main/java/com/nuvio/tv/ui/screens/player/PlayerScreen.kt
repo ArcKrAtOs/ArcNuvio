@@ -395,7 +395,7 @@ fun PlayerScreen(
     var activePlayerRating by remember {
         mutableStateOf<Triple<com.nuvio.tv.core.tracking.TrackingMediaReference, String, String?>?>(null)
     }
-    var playerRatingOnDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var playerRatingOnDismiss by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var checkingAfterWatchRating by remember { mutableStateOf(false) }
 
     fun buildPlayerRatingTarget(
@@ -412,11 +412,17 @@ fun PlayerScreen(
         val parentId = contentId?.trim()?.takeIf { it.isNotEmpty() }
             ?: videoId?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        val isSeries = type.equals("series", ignoreCase = true) || episode != null
+        val isSeries = episode != null ||
+            type.equals("series", ignoreCase = true) ||
+            type.equals("tv", ignoreCase = true) ||
+            type.equals("show", ignoreCase = true) ||
+            type.equals("anime", ignoreCase = true)
+        val resolvedVideoId = videoId?.takeIf { it.isNotBlank() }
+            ?: if (isSeries && episode != null) season?.let { "$parentId:$it:$episode" } else null
         val media = com.nuvio.tv.core.tracking.buildTrackingMediaReference(
             contentType = type,
             parentMetaId = parentId,
-            videoId = videoId,
+            videoId = resolvedVideoId,
             title = title,
             releaseInfo = releaseYear,
             seasonNumber = if (isSeries) season else null,
@@ -455,8 +461,8 @@ fun PlayerScreen(
             checkingAfterWatchRating = false
             if (shouldAsk) {
                 viewModel.exoPlayer?.pause()
-                playerRatingOnDismiss = {
-                    ratingViewModel.markAfterWatchHandled(target.first)
+                playerRatingOnDismiss = { markHandled ->
+                    if (markHandled) ratingViewModel.markAfterWatchHandled(target.first)
                     activePlayerRating = null
                     playerRatingOnDismiss = null
                     onProceed()
@@ -487,8 +493,8 @@ fun PlayerScreen(
         val shouldAsk = runCatching { ratingViewModel.shouldAskAfterWatching(target.first) }.getOrDefault(false)
         if (shouldAsk) {
             viewModel.exoPlayer?.pause()
-            playerRatingOnDismiss = {
-                ratingViewModel.markAfterWatchHandled(target.first)
+            playerRatingOnDismiss = { markHandled ->
+                if (markHandled) ratingViewModel.markAfterWatchHandled(target.first)
                 activePlayerRating = null
                 playerRatingOnDismiss = null
                 viewModel.completeAutoPlayRatingGate()
@@ -500,22 +506,31 @@ fun PlayerScreen(
     }
     val exitPlayer: () -> Unit = exitPlayer@{
         if (exitDispatched) return@exitPlayer
-        exitDispatched = true
         val timeline = viewModel.playbackTimeline.value
-        viewModel.stopAndReleaseAfterReturn()
         val completed = postPlayRecommendationState.isVisible || uiState.playbackEnded ||
             (!timeline.isLive &&
                 timeline.duration > 0L &&
                 (timeline.currentPosition.toFloat() / timeline.duration.toFloat()) >= WatchProgress.COMPLETED_THRESHOLD)
-        offerScoutAsk(completed, false)
-        val (focusSeason, focusEpisode) = uiState.returnFocusSeasonEpisode(completed)
-        onBackPress(
-            uiState.currentVideoId,
-            focusSeason,
-            focusEpisode,
-            autoPlayEnabledForBack,
-            completed
-        )
+        val finishExit = {
+            if (!exitDispatched) {
+                exitDispatched = true
+                viewModel.stopAndReleaseAfterReturn()
+                offerScoutAsk(completed, false)
+                val (focusSeason, focusEpisode) = uiState.returnFocusSeasonEpisode(completed)
+                onBackPress(
+                    uiState.currentVideoId,
+                    focusSeason,
+                    focusEpisode,
+                    autoPlayEnabledForBack,
+                    completed
+                )
+            }
+        }
+        if (completed) {
+            runWithAfterWatchRating(finishExit)
+        } else {
+            finishExit()
+        }
     }
     val exitPlayerFromError: () -> Unit = exitPlayerFromError@{
         if (exitDispatched) return@exitPlayerFromError
@@ -2718,13 +2733,19 @@ fun PlayerScreen(
 
             activePlayerRating?.let { (media, title, subtitle) ->
                 val ratingState by com.nuvio.tv.ui.screens.detail.rememberRatingState(media)
-                com.nuvio.tv.ui.screens.detail.RatingDialog(
-                    media = media,
-                    title = title,
-                    subtitle = subtitle,
-                    state = ratingState,
-                    onDismiss = { playerRatingOnDismiss?.invoke() }
-                )
+                if (ratingState.isAvailable) {
+                    com.nuvio.tv.ui.screens.detail.RatingDialog(
+                        media = media,
+                        title = title,
+                        subtitle = subtitle,
+                        state = ratingState,
+                        onDismiss = { playerRatingOnDismiss?.invoke(true) }
+                    )
+                } else {
+                    LaunchedEffect(media) {
+                        playerRatingOnDismiss?.invoke(false)
+                    }
+                }
             }
 
             AnimatedVisibility(
