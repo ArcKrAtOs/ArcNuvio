@@ -361,6 +361,14 @@ fun PlayerScreen(
     val showUsenetLiveMonitor = usenetMonitorMode != UsenetMonitorMode.OFF
     var lastInfoKeyPressAtMs by remember { mutableStateOf(0L) }
     var infoLongPressHandled by remember { mutableStateOf(false) }
+    var pauseCastBrowsing by remember { mutableStateOf(false) }
+    var pauseSelectedCast by remember { mutableStateOf<com.nuvio.tv.domain.model.MetaCastMember?>(null) }
+    LaunchedEffect(uiState.showPauseOverlay) {
+        if (!uiState.showPauseOverlay) {
+            pauseSelectedCast = null
+            pauseCastBrowsing = false
+        }
+    }
     LaunchedEffect(uiState.currentVideoId) {
         onCurrentVideoIdChanged(uiState.currentVideoId)
     }
@@ -659,7 +667,18 @@ fun PlayerScreen(
         } else if (uiState.showPartyPanel) {
             viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
         } else if (uiState.showPauseOverlay) {
-            viewModel.onEvent(PlayerEvent.OnCloseDetails)
+            when {
+                pauseSelectedCast != null -> {
+                    pauseSelectedCast = null
+                    pauseCastBrowsing = true
+                }
+                pauseCastBrowsing -> {
+                    pauseCastBrowsing = false
+                }
+                else -> {
+                    viewModel.onEvent(PlayerEvent.OnCloseDetails)
+                }
+            }
         } else if (uiState.showMoreDialog) {
             focusPlayAfterMoreBack = true
             viewModel.onEvent(PlayerEvent.OnDismissMoreDialog)
@@ -1701,16 +1720,55 @@ fun PlayerScreen(
                         keyEvent.nativeKeyEvent.action, keyEvent.nativeKeyEvent.repeatCount
                     )
                     if (uiState.showPauseOverlay) {
-                        when (keyEvent.nativeKeyEvent.keyCode) {
+                        val keyCode = keyEvent.nativeKeyEvent.keyCode
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                            if (firstPress) {
+                                viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false))
+                            }
+                            return@onKeyEvent true
+                        }
+                        if (pauseSelectedCast != null) {
+                            return@onKeyEvent when (keyCode) {
+                                KeyEvent.KEYCODE_BACK,
+                                KeyEvent.KEYCODE_ESCAPE,
+                                KeyEvent.KEYCODE_DPAD_UP -> {
+                                    if (firstPress) {
+                                        pauseSelectedCast = null
+                                        pauseCastBrowsing = true
+                                    }
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                        if (pauseCastBrowsing) {
+                            return@onKeyEvent when (keyCode) {
+                                KeyEvent.KEYCODE_DPAD_UP,
+                                KeyEvent.KEYCODE_BACK,
+                                KeyEvent.KEYCODE_ESCAPE -> {
+                                    if (firstPress) pauseCastBrowsing = false
+                                    true
+                                }
+                                KeyEvent.KEYCODE_DPAD_LEFT,
+                                KeyEvent.KEYCODE_DPAD_RIGHT,
+                                KeyEvent.KEYCODE_DPAD_CENTER,
+                                KeyEvent.KEYCODE_ENTER,
+                                KeyEvent.KEYCODE_NUMPAD_ENTER -> false
+                                else -> true
+                            }
+                        }
+                        when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                if (firstPress && uiState.castMembers.isNotEmpty()) {
+                                    pauseCastBrowsing = true
+                                }
+                            }
                             KeyEvent.KEYCODE_DPAD_CENTER,
                             KeyEvent.KEYCODE_ENTER,
-                            KeyEvent.KEYCODE_NUMPAD_ENTER,
-                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                                 // Resume directly from pause overlay in one click.
                                 if (firstPress) {
-                                    val code = keyEvent.nativeKeyEvent.keyCode
-                                    if (PauseOnTimeline.isConfirmKey(code)) swallowKeyUp = code
+                                    if (PauseOnTimeline.isConfirmKey(keyCode)) swallowKeyUp = keyCode
                                     viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false))
                                 }
                             }
@@ -2181,6 +2239,15 @@ fun PlayerScreen(
                 showClock = !uiState.isLive && uiState.osdClockEnabled,
                 positionMs = pauseTimeline?.currentPosition ?: 0L,
                 durationMs = pauseTimeline?.duration ?: 0L,
+                castBrowsing = pauseCastBrowsing,
+                selectedCastMember = pauseSelectedCast,
+                onSelectCastMember = { member ->
+                    pauseSelectedCast = member
+                    if (member == null) {
+                        pauseCastBrowsing = true
+                    }
+                },
+                fetchPersonDetail = { id -> viewModel.fetchPausePersonDetail(id) },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2.5f)

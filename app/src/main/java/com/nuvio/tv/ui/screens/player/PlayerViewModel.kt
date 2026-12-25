@@ -53,6 +53,7 @@ import com.nuvio.tv.data.trailer.TrailerService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -250,6 +251,18 @@ class PlayerViewModel @Inject constructor(
     fun completeAutoPlayRatingGate() = controller.completeAutoPlayRatingGate()
 
     fun getContentId(): String? = controller.contentId
+
+    suspend fun fetchPausePersonDetail(personId: Int): com.nuvio.tv.domain.model.PersonDetail? {
+        val language = runCatching {
+            tmdbSettingsDataStore.settings.first().language
+        }.getOrDefault("en")
+        return runCatching {
+            tmdbMetadataService.fetchPersonDetail(
+                personId = personId,
+                language = language
+            )
+        }.getOrNull()
+    }
 
     /** Called only on the player's application thread, by the two HUD samplers. */
     internal fun sampleVideoPresentation(): PlaybackVideoPresentation {
