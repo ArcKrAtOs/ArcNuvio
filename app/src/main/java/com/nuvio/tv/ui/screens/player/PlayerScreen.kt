@@ -1505,6 +1505,23 @@ fun PlayerScreen(
                         return@onPreviewKeyEvent true
                     }
                 }
+                if (isInfoKey && remoteButtonsReady) {
+                    if (firstDown) {
+                        infoLongPressHandled = false
+                        remoteHold.forget(remoteKey.keyCode)
+                        return@onPreviewKeyEvent true
+                    }
+                    if (remoteKey.action == KeyEvent.ACTION_DOWN) {
+                        return@onPreviewKeyEvent true
+                    }
+                    if (remoteKey.action == KeyEvent.ACTION_UP) {
+                        lastInfoKeyPressAtMs = remoteKey.eventTime
+                        hideControlsAfterStreamInfo = !uiState.showControls
+                        restoreStreamInfoFocus = uiState.showControls && !isV2 && uiState.controlLayout == null
+                        viewModel.onEvent(PlayerEvent.OnShowStreamInfo)
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 // A button with a hold job: its repeats and release decide between the hold and the press.
                 if (firstDown) {
                     remoteHold.forget(remoteKey.keyCode)
