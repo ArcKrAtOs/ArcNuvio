@@ -100,7 +100,7 @@ fun PauseOverlay(
     castBrowsing: Boolean = false,
     selectedCastMember: MetaCastMember? = null,
     onSelectCastMember: ((MetaCastMember?) -> Unit)? = null,
-    fetchPersonDetail: (suspend (Int) -> PersonDetail?)? = null
+    fetchPersonDetail: (suspend (Int?, String) -> PersonDetail?)? = null
 ) {
     var internalSelectedCast by remember { mutableStateOf<MetaCastMember?>(null) }
     val activeSelectedCast = if (onSelectCastMember != null) selectedCastMember else internalSelectedCast
@@ -655,22 +655,23 @@ private fun CastChip(
 private fun CastDetailView(
     member: MetaCastMember,
     onBack: () -> Unit,
-    fetchPersonDetail: (suspend (Int) -> PersonDetail?)? = null
+    fetchPersonDetail: (suspend (Int?, String) -> PersonDetail?)? = null
 ) {
     val context = LocalContext.current
-    var personDetail by remember(member.tmdbId) { mutableStateOf<PersonDetail?>(null) }
-    var isLoading by remember(member.tmdbId, fetchPersonDetail) {
-        mutableStateOf(member.tmdbId != null && fetchPersonDetail != null)
+    var personDetail by remember(member.tmdbId, member.name) { mutableStateOf<PersonDetail?>(null) }
+    var isLoading by remember(member.tmdbId, member.name, fetchPersonDetail) {
+        mutableStateOf((member.tmdbId != null || member.name.isNotBlank()) && fetchPersonDetail != null)
     }
 
-    LaunchedEffect(member.tmdbId, fetchPersonDetail) {
+    LaunchedEffect(member.tmdbId, member.name, fetchPersonDetail) {
         val id = member.tmdbId
-        if (id == null || fetchPersonDetail == null) {
+        val name = member.name
+        if (fetchPersonDetail == null || (id == null && name.isBlank())) {
             isLoading = false
             return@LaunchedEffect
         }
         isLoading = true
-        personDetail = fetchPersonDetail(id)
+        personDetail = fetchPersonDetail(id, name)
         isLoading = false
     }
 

@@ -252,13 +252,20 @@ class PlayerViewModel @Inject constructor(
 
     fun getContentId(): String? = controller.contentId
 
-    suspend fun fetchPausePersonDetail(personId: Int): com.nuvio.tv.domain.model.PersonDetail? {
+    suspend fun fetchPausePersonDetail(
+        personId: Int?,
+        personName: String
+    ): com.nuvio.tv.domain.model.PersonDetail? {
         val language = runCatching {
             tmdbSettingsDataStore.settings.first().language
         }.getOrDefault("en")
+        val resolvedId = personId
+            ?: tmdbMetadataService.searchPersonId(personName, language)
+            ?: (if (language != "en") tmdbMetadataService.searchPersonId(personName, "en") else null)
+            ?: return null
         return runCatching {
             tmdbMetadataService.fetchPersonDetail(
-                personId = personId,
+                personId = resolvedId,
                 language = language
             )
         }.getOrNull()

@@ -67,6 +67,7 @@ class TmdbMetadataService(
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
     private val personCache = ConcurrentHashMap<String, PersonDetail>()
+    private val personSearchCache = ConcurrentHashMap<String, Int>()
     private val moreLikeThisCache = ConcurrentHashMap<String, List<MetaPreview>>()
     private val entityHeaderCache = ConcurrentHashMap<String, TmdbEntityHeader>()
     private val entityRailCache = ConcurrentHashMap<String, List<MetaPreview>>()
@@ -1468,6 +1469,38 @@ class TmdbMetadataService(
                 } ?: emptyList()
             }
         )
+    }
+
+    suspend fun searchPersonId(
+        name: String,
+        language: String = "en"
+    ): Int? = withContext(ioDispatcher) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@withContext null
+        val cacheKey = trimmed.lowercase(Locale.US)
+        personSearchCache[cacheKey]?.let { return@withContext it }
+
+        try {
+            val normalizedLanguage = normalizeTmdbLanguage(language)
+            val response = tmdbApi.searchPeople(
+                apiKey = TMDB_API_KEY,
+                query = trimmed,
+                language = normalizedLanguage
+            )
+            if (!response.isSuccessful) return@withContext null
+            val results = response.body()?.results.orEmpty()
+            val match = results
+                .filter { it.name?.trim()?.equals(trimmed, ignoreCase = true) == true }
+                .maxByOrNull { it.popularity ?: 0.0 }
+                ?: results.maxByOrNull { it.popularity ?: 0.0 }
+            val id = match?.id
+            if (id != null) {
+                personSearchCache[cacheKey] = id
+            }
+            id
+        } catch (e: Exception) {
+            null
+        }
     }
 
     suspend fun fetchPersonDetail(
