@@ -1470,9 +1470,7 @@ fun PlayerScreen(
                     infoLongPressHandled = true
                     lastInfoKeyPressAtMs = 0L
                     if (uiState.showStreamInfoOverlay) dismissStreamInfoOverlay()
-                    if (uiState.playerStatsHudButtonAvailable) {
-                        viewModel.onEvent(PlayerEvent.OnTogglePlayerStatsHud)
-                    }
+                    viewModel.onEvent(PlayerEvent.OnTogglePlaybackStats)
                     remoteHold.forget(remoteKey.keyCode)
                     return@onPreviewKeyEvent true
                 }
