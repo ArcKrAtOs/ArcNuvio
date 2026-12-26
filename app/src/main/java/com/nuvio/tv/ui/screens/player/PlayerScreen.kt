@@ -1733,8 +1733,7 @@ fun PlayerScreen(
                         if (pauseSelectedCast != null) {
                             return@onKeyEvent when (keyCode) {
                                 KeyEvent.KEYCODE_BACK,
-                                KeyEvent.KEYCODE_ESCAPE,
-                                KeyEvent.KEYCODE_DPAD_UP -> {
+                                KeyEvent.KEYCODE_ESCAPE -> {
                                     if (firstPress) {
                                         pauseSelectedCast = null
                                         pauseCastBrowsing = true

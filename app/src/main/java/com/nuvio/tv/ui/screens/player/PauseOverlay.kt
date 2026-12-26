@@ -71,9 +71,14 @@ import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.MetaCastMember
 import com.nuvio.tv.domain.model.PersonDetail
 import android.text.format.DateFormat
+import android.view.KeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.onKeyEvent
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -658,9 +663,17 @@ private fun CastDetailView(
     fetchPersonDetail: (suspend (Int?, String) -> PersonDetail?)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val focusRequester = remember { FocusRequester() }
+    val canScroll = scrollState.maxValue > 0
     var personDetail by remember(member.tmdbId, member.name) { mutableStateOf<PersonDetail?>(null) }
     var isLoading by remember(member.tmdbId, member.name, fetchPersonDetail) {
         mutableStateOf((member.tmdbId != null || member.name.isNotBlank()) && fetchPersonDetail != null)
+    }
+
+    LaunchedEffect(member.tmdbId, member.name) {
+        runCatching { focusRequester.requestFocus() }
     }
 
     LaunchedEffect(member.tmdbId, member.name, fetchPersonDetail) {
@@ -676,32 +689,83 @@ private fun CastDetailView(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .onKeyEvent { keyEvent ->
+                val native = keyEvent.nativeKeyEvent
+                if (native.action != KeyEvent.ACTION_DOWN) return@onKeyEvent false
+                when (native.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (scrollState.maxValue > 0 && scrollState.value < scrollState.maxValue) {
+                            scope.launch {
+                                val target = (scrollState.value + 160).coerceAtMost(scrollState.maxValue)
+                                scrollState.animateScrollTo(target)
+                            }
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (scrollState.value > 0) {
+                            scope.launch {
+                                val target = (scrollState.value - 160).coerceAtLeast(0)
+                                scrollState.animateScrollTo(target)
+                            }
+                        } else {
+                            onBack()
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_BACK,
+                    KeyEvent.KEYCODE_ESCAPE -> {
+                        onBack()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .focusable(),
         verticalArrangement = Arrangement.Center
     ) {
         Row(
-            modifier = Modifier
-                .padding(bottom = 24.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.12f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-                .clickable(onClick = onBack)
-                .semantics { role = Role.Button }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(bottom = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = stringResource(R.string.pause_back_to_details),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = Color.White.copy(alpha = 0.92f)
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                    .clickable(onClick = onBack)
+                    .semantics { role = Role.Button }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.pause_back_to_details),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.92f)
+                )
+            }
+
+            if (canScroll) {
+                Text(
+                    text = "•  ↓/↑ SCROLL",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 1.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+            }
         }
 
         Row(
@@ -751,6 +815,7 @@ private fun CastDetailView(
                 modifier = Modifier
                     .weight(1f)
                     .widthIn(max = 680.dp)
+                    .height(300.dp)
             ) {
                 Text(
                     text = member.name,
@@ -813,11 +878,11 @@ private fun CastDetailView(
                     }
                     !personDetail?.biography.isNullOrBlank() -> {
                         val bio = personDetail!!.biography!!.trim()
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(168.dp)
-                                .verticalScroll(rememberScrollState())
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
                                 text = bio,
@@ -825,8 +890,56 @@ private fun CastDetailView(
                                     lineHeight = 23.sp,
                                     textDirection = bio.contentTextDirection()
                                 ),
-                                color = Color.White.copy(alpha = 0.82f)
+                                color = Color.White.copy(alpha = 0.82f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val topColor = if (scrollState.value > 0) Color.Transparent else Color.Black
+                                        val bottomColor = if (scrollState.value < scrollState.maxValue) Color.Transparent else Color.Black
+                                        if (topColor == Color.Transparent || bottomColor == Color.Transparent) {
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    0.0f to topColor,
+                                                    0.12f to Color.Black,
+                                                    0.88f to Color.Black,
+                                                    1.0f to bottomColor
+                                                ),
+                                                blendMode = BlendMode.DstIn
+                                            )
+                                        }
+                                    }
+                                    .verticalScroll(scrollState)
                             )
+
+                            if (canScroll) {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                ) {
+                                    val maxScroll = scrollState.maxValue.coerceAtLeast(1)
+                                    val trackHeight = maxHeight
+                                    val thumbFraction = (scrollState.viewportSize.toFloat() /
+                                        (scrollState.viewportSize + scrollState.maxValue).coerceAtLeast(1).toFloat())
+                                        .coerceIn(0.18f, 0.85f)
+                                    val thumbHeight = trackHeight * thumbFraction
+                                    val scrollFraction = (scrollState.value.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f)
+                                    val thumbOffset = (trackHeight - thumbHeight) * scrollFraction
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(thumbHeight)
+                                            .offset(y = thumbOffset)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color.White.copy(alpha = 0.72f))
+                                    )
+                                }
+                            }
                         }
                     }
                     else -> {
