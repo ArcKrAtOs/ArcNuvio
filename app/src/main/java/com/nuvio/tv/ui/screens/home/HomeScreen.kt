@@ -523,6 +523,13 @@ fun HomeScreen(
         }
 
         SupporterThanksNote(enabled = !showHomeLoader, modifier = Modifier.align(Alignment.TopEnd))
+        if (!showHomeLoader && uiState.layoutPreferencesReady) {
+            com.nuvio.tv.ui.components.StatusIslandBar(
+                continueWatchingItems = uiState.continueWatchingItems,
+                onResume = onContinueWatchingClick,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
     }
 
     mixMenuTarget?.let { target ->

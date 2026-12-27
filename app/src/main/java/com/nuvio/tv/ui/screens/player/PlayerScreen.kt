@@ -535,6 +535,24 @@ fun PlayerScreen(
         val finishExit = {
             if (!exitDispatched) {
                 exitDispatched = true
+                val cid = viewModel.controller.contentId.orEmpty()
+                if (completed) {
+                    com.nuvio.tv.core.island.StatusIsland.clearResumeIf(cid)
+                } else if (!timeline.isLive && timeline.duration > 0L && timeline.currentPosition > 5_000L && cid.isNotBlank()) {
+                    val epLabel = if (uiState.currentSeason != null && uiState.currentEpisode != null) {
+                        "S${uiState.currentSeason} · E${uiState.currentEpisode}"
+                    } else {
+                        null
+                    }
+                    com.nuvio.tv.core.island.StatusIsland.setResume(
+                        contentId = cid,
+                        title = uiState.contentName?.takeIf { it.isNotBlank() } ?: uiState.title,
+                        episodeLabel = epLabel,
+                        poster = null,
+                        positionMs = timeline.currentPosition,
+                        durationMs = timeline.duration
+                    )
+                }
                 viewModel.stopAndReleaseAfterReturn()
                 offerScoutAsk(completed, false)
                 val (focusSeason, focusEpisode) = uiState.returnFocusSeasonEpisode(completed)
