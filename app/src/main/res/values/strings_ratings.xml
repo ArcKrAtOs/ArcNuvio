@@ -21,6 +21,10 @@
     <string name="tracking_ratings_trakt_description">Rate movies, shows and episodes.</string>
     <string name="tracking_ratings_after_watching_title">Rate after watching</string>
     <string name="tracking_ratings_after_watching_subtitle">When you finish a movie or an episode you haven\'t rated yet, ask for a rating on its page.</string>
+    <string name="tracking_ratings_after_watching_movies_title">Rate movies after watching</string>
+    <string name="tracking_ratings_after_watching_movies_subtitle">Ask to rate a movie when it finishes.</string>
+    <string name="tracking_ratings_after_watching_series_title">Rate series &amp; anime after watching</string>
+    <string name="tracking_ratings_after_watching_series_subtitle">Ask to rate a show or anime episode when it finishes.</string>
     <string name="rating_episode_subtitle">%1$s · %2$s</string>
     <string name="tracking_ratings_all_services_title">Rate on all connected services</string>
     <string name="tracking_ratings_all_services_subtitle">Also save your ratings to your other connected services. They\'re still shown from %1$s.</string>

@@ -49,6 +49,8 @@ data class TrackingSettingsUiState(
     val ratingSource: TrackingProviderId? = null,
     val availableRatingSources: List<TrackingProviderId> = emptyList(),
     val rateAfterWatching: Boolean = false,
+    val rateAfterWatchingMovies: Boolean = true,
+    val rateAfterWatchingSeries: Boolean = true,
     val rateOnAllServices: Boolean = false,
     val isReady: Boolean = false
 ) {
@@ -94,6 +96,8 @@ internal fun trackingSettingsUiState(
     ratingSource: TrackingProviderId? = null,
     availableRatingSources: (Set<TrackingProviderId>) -> List<TrackingProviderId> = { emptyList() },
     rateAfterWatching: Boolean = false,
+    rateAfterWatchingMovies: Boolean = true,
+    rateAfterWatchingSeries: Boolean = true,
     rateOnAllServices: Boolean = false
 ): TrackingSettingsUiState {
     if (connectedProviderIds == null) return TrackingSettingsUiState()
@@ -112,6 +116,8 @@ internal fun trackingSettingsUiState(
         ratingSource = ratingSource?.takeIf { it in connectedProviderIds },
         availableRatingSources = availableRatingSources(connectedProviderIds),
         rateAfterWatching = rateAfterWatching,
+        rateAfterWatchingMovies = rateAfterWatchingMovies,
+        rateAfterWatchingSeries = rateAfterWatchingSeries,
         rateOnAllServices = rateOnAllServices,
         isReady = true
     )
@@ -165,9 +171,15 @@ class TrackingSettingsViewModel @Inject constructor(
                 )
             }
             // Grouped for the same reason as the Simkl preferences: `combine` takes five typed flows.
+            val afterWatchingPreferences = combine(
+                trackingRatings.rateAfterWatching,
+                trackingRatings.rateAfterWatchingMovies,
+                trackingRatings.rateAfterWatchingSeries,
+                ::Triple
+            )
             val ratingPreferences = combine(
                 trackingRatings.source,
-                trackingRatings.rateAfterWatching,
+                afterWatchingPreferences,
                 trackingRatings.rateOnAllServices,
                 ::Triple
             )
@@ -177,7 +189,8 @@ class TrackingSettingsViewModel @Inject constructor(
                 connected,
                 simklPreferences,
                 ratingPreferences
-            ) { watchProgressSource, librarySourceMode, connectedProviderIds, preferences, (ratingSource, rateAfterWatching, rateOnAllServices) ->
+            ) { watchProgressSource, librarySourceMode, connectedProviderIds, preferences, (ratingSource, afterWatching, rateOnAllServices) ->
+                val (rateAfterWatching, rateAfterWatchingMovies, rateAfterWatchingSeries) = afterWatching
                 trackingSettingsUiState(
                     watchProgressSource = watchProgressSource,
                     librarySourceMode = librarySourceMode,
@@ -186,6 +199,8 @@ class TrackingSettingsViewModel @Inject constructor(
                     ratingSource = ratingSource,
                     availableRatingSources = trackingRatings::availableSources,
                     rateAfterWatching = rateAfterWatching,
+                    rateAfterWatchingMovies = rateAfterWatchingMovies,
+                    rateAfterWatchingSeries = rateAfterWatchingSeries,
                     rateOnAllServices = rateOnAllServices
                 )
             }.collect { state ->
@@ -218,6 +233,18 @@ class TrackingSettingsViewModel @Inject constructor(
     fun setRateAfterWatching(enabled: Boolean) {
         viewModelScope.launch {
             trackingRatings.setRateAfterWatching(enabled)
+        }
+    }
+
+    fun setRateAfterWatchingMovies(enabled: Boolean) {
+        viewModelScope.launch {
+            trackingRatings.setRateAfterWatchingMovies(enabled)
+        }
+    }
+
+    fun setRateAfterWatchingSeries(enabled: Boolean) {
+        viewModelScope.launch {
+            trackingRatings.setRateAfterWatchingSeries(enabled)
         }
     }
 
