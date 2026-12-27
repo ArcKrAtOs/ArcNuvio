@@ -3574,6 +3574,17 @@ private fun MetaDetailsContent(
                     }
                 }
 
+                val currentRatings = ratingState.value
+                val visibleMdbListRatings = currentRatings.ratings.takeIf { currentRatings.active }
+                if (visibleMdbListRatings != null) {
+                    item(key = "ratings_overview", contentType = "ratings_overview") {
+                        RatingsOverviewSection(
+                            ratings = visibleMdbListRatings,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+                        )
+                    }
+                }
+
                 // Cast / More like this section
                 if (hasVisiblePeopleSection) {
                     if (hasVisiblePeopleTabs) {

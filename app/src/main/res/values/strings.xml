@@ -4874,4 +4874,14 @@
     <string name="player_error_card_proxy_rejected">Your proxy (%1$s) turned down the username or password. Check them in Settings, Advanced, Stream proxy.</string>
     <string name="player_error_card_proxy_mpv_title">MPV can\'t use a SOCKS5 proxy</string>
     <string name="player_error_card_proxy_mpv">Stream proxy is set to SOCKS5, which the MPV player can\'t use, so this source wasn\'t opened. Play it with ExoPlayer, or use an HTTP proxy.</string>
+    <string name="ratings_overview_title">Ratings</string>
+    <string name="ratings_overview_out_of_100">out of 100</string>
+    <string name="ratings_overview_average_of">Average of %d sources</string>
+    <string name="ratings_overview_single_source">Only one source has a rating</string>
+    <string name="ratings_overview_critics">Critics</string>
+    <string name="ratings_overview_audience">Audience</string>
+    <string name="ratings_overview_agree">Critics and audience agree</string>
+    <string name="ratings_overview_audience_higher">Audience rates %d\u00A0points higher than critics</string>
+    <string name="ratings_overview_critics_higher">Critics rate %d\u00A0points higher than audience</string>
+    <string name="ratings_overview_low_high">Lowest: %1$s %2$d\nHighest: %3$s %4$d</string>
 </resources>
