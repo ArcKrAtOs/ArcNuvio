@@ -19,8 +19,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -130,6 +132,7 @@ import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -647,10 +650,30 @@ fun HeroContentSection(
                     }
                 ) {
                     var rateOpen by remember { mutableStateOf(false) }
+                    var actionsRevealed by remember { mutableStateOf(false) }
+                    var focusFirstAction by remember { mutableStateOf(false) }
+                    val firstActionRequester = remember { FocusRequester() }
+                    var actionsRowHasFocus by remember { mutableStateOf(false) }
                     val latestActionsFocusChanged by rememberUpdatedState(onActionsFocusChanged)
                     DisposableEffect(Unit) { onDispose { latestActionsFocusChanged(false) } }
+                    LaunchedEffect(actionsRevealed, actionsRowHasFocus, focusFirstAction) {
+                        if (actionsRevealed && !actionsRowHasFocus && !focusFirstAction) {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            if (!actionsRowHasFocus && !focusFirstAction) {
+                                actionsRevealed = false
+                            }
+                        }
+                    }
+                    LaunchedEffect(focusFirstAction) {
+                        if (focusFirstAction) {
+                            firstActionRequester.requestFocusAfterFrames()
+                            focusFirstAction = false
+                        }
+                    }
                     Row(
                         modifier = Modifier
+                            .heightIn(min = NuvioTheme.spacing.xxxl)
                             .then(
                                 if (com.nuvio.tv.domain.model.ScoutFeature.available) {
                                     Modifier
@@ -663,130 +686,166 @@ fun HeroContentSection(
                                 if (iconOnly) Modifier.padding(end = DETAIL_CAPTION_END_ROOM, bottom = captionReserve)
                                 else Modifier
                             )
-                            .onFocusChanged { onActionsFocusChanged(it.hasFocus) }
+                            .onFocusChanged {
+                                actionsRowHasFocus = it.hasFocus
+                                onActionsFocusChanged(it.hasFocus)
+                            }
                             .onPreviewKeyEvent { event ->
-                            if (event.key == Key.DirectionDown && onMoveDownFromActions != null && !rateOpen) {
-                                if (event.type == KeyEventType.KeyDown) onMoveDownFromActions()
-                                true
-                            } else false
-                        },
+                                if (event.key == Key.DirectionDown && onMoveDownFromActions != null && !rateOpen) {
+                                    if (event.type == KeyEventType.KeyDown) onMoveDownFromActions()
+                                    true
+                                } else if (event.key == Key.DirectionRight && event.type == KeyEventType.KeyDown && !actionsRevealed) {
+                                    actionsRevealed = true
+                                    focusFirstAction = true
+                                    true
+                                } else false
+                            },
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PlayButton(
-                            text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
-                            enabled = isPlayEnabled,
-                            onClick = onPlayClick,
-                            onLongPress = onPlayLongPress,
-                            focusRequester = playButtonFocusRequester,
-                            restoreFocusToken = restorePlayFocusToken,
-                            labelSlot = if (isSeriesApi) PlayLabelSlot.EPISODE else PlayLabelSlot.TITLE,
-                            onFocusRestored = {
-                                onHeroActionFocused()
-                                onPlayFocusRestored()
+                        Box(
+                            modifier = Modifier.onFocusChanged {
+                                if (it.hasFocus && actionsRevealed && !focusFirstAction) {
+                                    actionsRevealed = false
+                                }
                             }
-                        )
-
-                        ActionIconButton(
-                            icon = if (isInLibrary) Icons.Default.Bookmark else null,
-                            painter = if (!isInLibrary) {
-                                libraryAddPainter
-                            } else {
-                                null
-                            },
-                            contentDescription = if (isInLibrary) stringResource(R.string.hero_remove_from_library) else stringResource(R.string.hero_add_to_library),
-                            onClick = onToggleLibrary,
-                            onLongPress = onLibraryLongPress,
-                            busy = isLibraryPending,
-                            selected = detailActionShowsOn(isInLibrary, iconOnly),
-                            selectedContainerColor = NuvioTheme.colors.Secondary,
-                            selectedContentColor = NuvioTheme.colors.OnSecondary,
-                            iconOnly = iconOnly,
-                            onFocused = onHeroActionFocused
-                        )
-
-                        if (canToggleWatched) {
-                            ActionIconButton(
-                                icon = if (isMovieWatched) {
-                                    Icons.Default.Visibility
-                                } else {
-                                    Icons.Default.VisibilityOff
-                                },
-                                contentDescription = if (isMovieWatched) {
-                                    stringResource(R.string.hero_mark_unwatched)
-                                } else {
-                                    stringResource(R.string.hero_mark_watched)
-                                },
-                                onClick = onToggleMovieWatched,
-                                enabled = !isMovieWatchedPending,
-                                selected = isMovieWatched,
-                                toggleable = true,
-                                iconOnly = iconOnly,
-                                selectedContainerColor = NuvioTheme.colors.Secondary,
-                                selectedContentColor = NuvioTheme.colors.OnSecondary,
-                                onFocused = onHeroActionFocused
+                        ) {
+                            PlayButton(
+                                text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
+                                enabled = isPlayEnabled,
+                                onClick = onPlayClick,
+                                onLongPress = onPlayLongPress,
+                                focusRequester = playButtonFocusRequester,
+                                restoreFocusToken = restorePlayFocusToken,
+                                labelSlot = if (isSeriesApi) PlayLabelSlot.EPISODE else PlayLabelSlot.TITLE,
+                                onFocusRestored = {
+                                    onHeroActionFocused()
+                                    onPlayFocusRestored()
+                                }
                             )
                         }
 
-                        if (showRandomEpisodeButton) {
-                            ActionIconButton(
-                                icon = if (episodeShuffle.enabled) Icons.Default.Stop else Icons.Default.Shuffle,
-                                contentDescription = stringResource(
-                                    if (episodeShuffle.enabled) R.string.shuffle_stop else R.string.random_episode_title
-                                ),
-                                onClick = { if (!shuffleActionPending) onRandomEpisodeClick() },
-                                focusRequester = randomEpisodeFocusRequester,
-                                iconOnly = iconOnly,
-                                onFocused = onHeroActionFocused
+                        if (!actionsRevealed) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(28.dp)
                             )
                         }
 
-                        if (scoutTitle != null) {
-                            val scoutRatings: com.nuvio.tv.ui.scout.ScoutRatingViewModel = androidx.hilt.navigation.compose.hiltViewModel()
-                            val scoutProfile = scoutRatings.profile.collectAsStateWithLifecycle().value
-                            if (scoutProfile.settings.ratingsEnabled) {
-                                val scoutAliases = setOfNotNull(scoutAliasId?.takeIf(String::isNotBlank)) - scoutTitle.id
-                                ScoutRateAction(
-                                    rating = scoutProfile.rating(scoutTitle.id)
-                                        ?: scoutAliases.firstNotNullOfOrNull(scoutProfile::rating),
-                                    onRate = { scoutRatings.setRatingMerging(scoutTitle, scoutAliases, it) },
-                                    onFocused = onHeroActionFocused,
-                                    iconOnly = iconOnly,
-                                    onOpenChanged = { rateOpen = it }
-                                )
-                            }
-                        }
-
-                        for (action in plan.lateActions) key(action) {
-                            when (action) {
-                                LateAction.RATE -> if (showRate) {
-                                    if (iconOnly) {
-                                        V2RatingIconAction(
-                                            rating = ratingState.rating,
-                                            onClick = onRateClick,
-                                            onFocused = onHeroActionFocused
-                                        )
+                        AnimatedVisibility(
+                            visible = actionsRevealed,
+                            enter = fadeIn(tween(180)) + expandHorizontally(tween(220), expandFrom = Alignment.Start, clip = false),
+                            exit = fadeOut(tween(140)) + shrinkHorizontally(tween(180), shrinkTowards = Alignment.Start, clip = false)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ActionIconButton(
+                                    icon = if (isInLibrary) Icons.Default.Bookmark else null,
+                                    painter = if (!isInLibrary) {
+                                        libraryAddPainter
                                     } else {
-                                        RatingActionButton(
-                                            rating = ratingState.rating,
-                                            onClick = onRateClick,
-                                            onFocused = onHeroActionFocused
+                                        null
+                                    },
+                                    contentDescription = if (isInLibrary) stringResource(R.string.hero_remove_from_library) else stringResource(R.string.hero_add_to_library),
+                                    onClick = onToggleLibrary,
+                                    onLongPress = onLibraryLongPress,
+                                    busy = isLibraryPending,
+                                    selected = detailActionShowsOn(isInLibrary, iconOnly),
+                                    selectedContainerColor = NuvioTheme.colors.Secondary,
+                                    selectedContentColor = NuvioTheme.colors.OnSecondary,
+                                    focusRequester = firstActionRequester,
+                                    iconOnly = iconOnly,
+                                    onFocused = onHeroActionFocused
+                                )
+
+                                if (canToggleWatched) {
+                                    ActionIconButton(
+                                        icon = if (isMovieWatched) {
+                                            Icons.Default.Visibility
+                                        } else {
+                                            Icons.Default.VisibilityOff
+                                        },
+                                        contentDescription = if (isMovieWatched) {
+                                            stringResource(R.string.hero_mark_unwatched)
+                                        } else {
+                                            stringResource(R.string.hero_mark_watched)
+                                        },
+                                        onClick = onToggleMovieWatched,
+                                        enabled = !isMovieWatchedPending,
+                                        selected = isMovieWatched,
+                                        toggleable = true,
+                                        iconOnly = iconOnly,
+                                        selectedContainerColor = NuvioTheme.colors.Secondary,
+                                        selectedContentColor = NuvioTheme.colors.OnSecondary,
+                                        onFocused = onHeroActionFocused
+                                    )
+                                }
+
+                                if (showRandomEpisodeButton) {
+                                    ActionIconButton(
+                                        icon = if (episodeShuffle.enabled) Icons.Default.Stop else Icons.Default.Shuffle,
+                                        contentDescription = stringResource(
+                                            if (episodeShuffle.enabled) R.string.shuffle_stop else R.string.random_episode_title
+                                        ),
+                                        onClick = { if (!shuffleActionPending) onRandomEpisodeClick() },
+                                        focusRequester = randomEpisodeFocusRequester,
+                                        iconOnly = iconOnly,
+                                        onFocused = onHeroActionFocused
+                                    )
+                                }
+
+                                if (scoutTitle != null) {
+                                    val scoutRatings: com.nuvio.tv.ui.scout.ScoutRatingViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+                                    val scoutProfile = scoutRatings.profile.collectAsStateWithLifecycle().value
+                                    if (scoutProfile.settings.ratingsEnabled) {
+                                        val scoutAliases = setOfNotNull(scoutAliasId?.takeIf(String::isNotBlank)) - scoutTitle.id
+                                        ScoutRateAction(
+                                            rating = scoutProfile.rating(scoutTitle.id)
+                                                ?: scoutAliases.firstNotNullOfOrNull(scoutProfile::rating),
+                                            onRate = { scoutRatings.setRatingMerging(scoutTitle, scoutAliases, it) },
+                                            onFocused = onHeroActionFocused,
+                                            iconOnly = iconOnly,
+                                            onOpenChanged = { rateOpen = it }
                                         )
                                     }
                                 }
-                                LateAction.TRAILER -> if (trailerAvailable) {
-                                    val trailerAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
-                                    LaunchedEffect(Unit) {
-                                        trailerAlpha.animateTo(1f, tween(NuvioMotion.tokens.durations.fast))
-                                    }
-                                    Box(Modifier.graphicsLayer { alpha = trailerAlpha.value }) {
-                                        ActionIconButtonPainter(
-                                            painter = trailerPainter,
-                                            iconOnly = iconOnly,
-                                            contentDescription = stringResource(R.string.hero_play_trailer),
-                                            onClick = onTrailerClick,
-                                            onFocused = onHeroActionFocused
-                                        )
+
+                                for (action in plan.lateActions) key(action) {
+                                    when (action) {
+                                        LateAction.RATE -> if (showRate) {
+                                            if (iconOnly) {
+                                                V2RatingIconAction(
+                                                    rating = ratingState.rating,
+                                                    onClick = onRateClick,
+                                                    onFocused = onHeroActionFocused
+                                                )
+                                            } else {
+                                                RatingActionButton(
+                                                    rating = ratingState.rating,
+                                                    onClick = onRateClick,
+                                                    onFocused = onHeroActionFocused
+                                                )
+                                            }
+                                        }
+                                        LateAction.TRAILER -> if (trailerAvailable) {
+                                            val trailerAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+                                            LaunchedEffect(Unit) {
+                                                trailerAlpha.animateTo(1f, tween(NuvioMotion.tokens.durations.fast))
+                                            }
+                                            Box(Modifier.graphicsLayer { alpha = trailerAlpha.value }) {
+                                                ActionIconButtonPainter(
+                                                    painter = trailerPainter,
+                                                    iconOnly = iconOnly,
+                                                    contentDescription = stringResource(R.string.hero_play_trailer),
+                                                    onClick = onTrailerClick,
+                                                    onFocused = onHeroActionFocused
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1295,6 +1354,7 @@ private fun ActionIconButton(
         val iconSize = if (iconOnly) DETAIL_ROUND_ICON else 17.dp
         V2DetailGlassAction(
             contentDescription, onClick, onFocused, enabled, onLongPress, iconOnly = iconOnly,
+            modifier = focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
             selectedFill = if (detailActionShowsOn(selected, iconOnly)) selectedContainerColor else null,
             selectedContent = selectedContentColor
         ) {

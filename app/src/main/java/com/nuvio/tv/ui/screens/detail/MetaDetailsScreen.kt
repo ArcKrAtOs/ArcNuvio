@@ -1799,6 +1799,7 @@ private fun MetaDetailsContent(
     val ratingsTabFocusRequester = remember { FocusRequester() }
     val ratingsContentFocusRequester = remember { FocusRequester() }
     val ratingsGridFocusRequester = remember { FocusRequester() }
+    val ratingsOverviewFocusRequester = remember { FocusRequester() }
     val castSectionFocusRequester = remember { FocusRequester() }
     val moreLikeSectionFocusRequester = remember { FocusRequester() }
     val trailerSectionFocusRequester = remember { FocusRequester() }
@@ -2722,11 +2723,18 @@ private fun MetaDetailsContent(
         } else {
             castTabFocusRequester
         }
-    val episodesDownFocusRequester = when {
+    val currentRatings = ratingState.value
+    val visibleMdbListRatings = currentRatings.ratings.takeIf { currentRatings.active }
+    val showRatingsOverview = visibleMdbListRatings?.isEmpty() == false
+    val belowRatingsOverviewFocusRequester = when {
         hasVisiblePeopleTabs -> activePeopleTabFocusRequester
         activePeopleTab == PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
         else -> null
     }
+    val episodesDownFocusRequester =
+        if (showRatingsOverview) null else belowRatingsOverviewFocusRequester
+    val aboveCastFocusRequester =
+        if (showRatingsOverview) ratingsOverviewFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester
     val commentsUpFocusRequester = when {
         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
         hasVisiblePeopleSection -> when (activePeopleTab) {
@@ -2736,7 +2744,7 @@ private fun MetaDetailsContent(
             PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
             PeopleSectionTab.RATINGS -> ratingsGridFocusRequester
         }
-        isSeries -> seasonDownFocusRequester ?: heroPlayFocusRequester
+        isSeries || showRatingsOverview -> aboveCastFocusRequester
         else -> heroPlayFocusRequester
     }
     val canToggleEpisodeComments = isSeries && episodesForSeason.isNotEmpty()
@@ -3222,6 +3230,7 @@ private fun MetaDetailsContent(
                                 name == "season_tabs" -> selectedSeasonFocusRequester
                                 name.startsWith("episodes_") ->
                                     seasonDownFocusRequester ?: selectedSeasonFocusRequester
+                                name == "ratings_overview" -> ratingsOverviewFocusRequester
                                 name == "cast_more_like_tabs" -> activePeopleTabFocusRequester
                                 name == "cast_or_more_like" -> when (activePeopleTab) {
                                     PeopleSectionTab.CAST -> castSectionFocusRequester
@@ -3574,13 +3583,34 @@ private fun MetaDetailsContent(
                     }
                 }
 
-                val currentRatings = ratingState.value
-                val visibleMdbListRatings = currentRatings.ratings.takeIf { currentRatings.active }
-                if (visibleMdbListRatings != null) {
+                if (showRatingsOverview && visibleMdbListRatings != null) {
                     item(key = "ratings_overview", contentType = "ratings_overview") {
                         RatingsOverviewSection(
                             ratings = visibleMdbListRatings,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 14.dp)
+                            focusRequester = ratingsOverviewFocusRequester,
+                            downFocusRequester = belowRatingsOverviewFocusRequester,
+                            modifier = Modifier
+                                .padding(top = 8.dp, bottom = 14.dp)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    val native = keyEvent.nativeKeyEvent
+                                    if (native.action == KeyEvent.ACTION_DOWN &&
+                                        native.repeatCount == 0 &&
+                                        native.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                    ) {
+                                        if (isSeries && seasonDownFocusRequester != null) {
+                                            coroutineScope.launch {
+                                                listState.animateScrollToItem(1 + if (showSeasonTabs) 1 else 0)
+                                                seasonDownFocusRequester.requestFocusAfterFrames()
+                                            }
+                                            true
+                                        } else {
+                                            focusHeroFromOffscreen()
+                                            true
+                                        }
+                                    } else {
+                                        false
+                                    }
+                                }
                         )
                     }
                 }
@@ -3593,7 +3623,7 @@ private fun MetaDetailsContent(
                                 activeTab = activePeopleTab,
                                 tabs = visiblePeopleTabItems,
                                 tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
-                                upFocusRequester = seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                upFocusRequester = aboveCastFocusRequester,
                                 contentFocusRequester = when (activePeopleTab) {
                                     PeopleSectionTab.CAST -> castSectionFocusRequester
                                     PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
@@ -3639,7 +3669,7 @@ private fun MetaDetailsContent(
                                         listState = castRowListState,
                                         title = if (hasVisiblePeopleTabs) "" else strTabCast,
                                         leadingCast = directorWriterMembers,
-                                        upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                        upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else aboveCastFocusRequester,
                                         downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                         sectionFocusRequester = castSectionFocusRequester,
                                         restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
@@ -3673,7 +3703,7 @@ private fun MetaDetailsContent(
                                         listState = moreLikeThisListState,
                                         sourceLabel = moreLikeThisSourceLabel,
                                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                        upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                        upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else aboveCastFocusRequester,
                                         downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                         sectionFocusRequester = moreLikeSectionFocusRequester,
                                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
@@ -3705,7 +3735,7 @@ private fun MetaDetailsContent(
                                         listState = trailerListState,
                                         fallbackThumbnail = meta.backdropUrl,
                                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                        upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                        upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else aboveCastFocusRequester,
                                         downFocusRequester = when {
                                             shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
                                             shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
@@ -3729,7 +3759,7 @@ private fun MetaDetailsContent(
                                         items = collection,
                                         listState = collectionListState,
                                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                        upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                        upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else aboveCastFocusRequester,
                                         downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                         sectionFocusRequester = collectionSectionFocusRequester,
                                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
@@ -3765,7 +3795,7 @@ private fun MetaDetailsContent(
                                         upFocusRequester = if (hasVisiblePeopleTabs) {
                                             ratingsTabFocusRequester
                                         } else {
-                                            seasonDownFocusRequester ?: heroPlayFocusRequester
+                                            aboveCastFocusRequester
                                         },
                                         downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                         firstItemFocusRequester = ratingsContentFocusRequester,
@@ -3792,10 +3822,10 @@ private fun MetaDetailsContent(
                                     PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
                                     PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
                                     PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
-                                    else -> seasonDownFocusRequester ?: heroPlayFocusRequester
+                                    else -> aboveCastFocusRequester
                                 }
                             } else {
-                                seasonDownFocusRequester ?: heroPlayFocusRequester
+                                aboveCastFocusRequester
                             },
                             sectionFocusRequester = collectionSectionFocusRequester,
                             restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
