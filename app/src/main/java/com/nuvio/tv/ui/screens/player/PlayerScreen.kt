@@ -4393,7 +4393,7 @@ private fun PlayerControlsOverlay(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         modifier = Modifier.reportControlsSideBlock(onButtonBlockChanged),
-                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ControlButton(
@@ -4913,11 +4913,22 @@ internal fun ControlButton(
                 if (it.isFocused) onFocused?.invoke()
             },
         colors = IconButtonDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = com.nuvio.tv.ui.v2.components.arcFilmControlFocusFill(Color.White),
+            containerColor = Color(0xFF1F2430).copy(alpha = 0.62f),
+            focusedContainerColor = Color.White,
             contentColor = contentColor,
-            focusedContentColor = com.nuvio.tv.ui.v2.components.arcControlFocusContent(Color.Black)
+            focusedContentColor = Color.Black
         ),
+        border = IconButtonDefaults.border(
+            border = androidx.tv.material3.Border(
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                shape = CircleShape
+            ),
+            focusedBorder = androidx.tv.material3.Border(
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White),
+                shape = CircleShape
+            )
+        ),
+        scale = IconButtonDefaults.scale(focusedScale = 1.08f),
         shape = IconButtonDefaults.shape(shape = CircleShape)
     ) {
         if (iconPainter != null) {
