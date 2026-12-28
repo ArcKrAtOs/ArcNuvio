@@ -970,7 +970,7 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(
             updateCatalogItemWithTmdb(item.id, tmdbEnrichment)
         }
 
-        if (tmdbEnrichment == null && externalMeta == null) {
+        if (tmdbEnrichment == null && externalMeta == null && item.id !in enrichmentMergedIds) {
             addEnrichedPreview(item.id, item)
         }
 
