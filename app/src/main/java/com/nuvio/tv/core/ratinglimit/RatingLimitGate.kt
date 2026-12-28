@@ -51,9 +51,12 @@ class RatingLimitGate @Inject constructor(
     private val profileManager: ProfileManager
 ) {
     private val prefs by lazy { context.getSharedPreferences("arc_rating_limit", Context.MODE_PRIVATE) }
+    private val aside by lazy { LimitsSetAside(context.getSharedPreferences("arc_rating_limit_aside", Context.MODE_PRIVATE)) }
     private val _limits = MutableStateFlow<Map<Int, RatingLimit>>(emptyMap())
     val limits: StateFlow<Map<Int, RatingLimit>> = _limits.asStateFlow()
     @Volatile private var loaded = false
+    /** Codes this Arc doesn't know, as they were saved: a newer one gets them back unchanged. */
+    @Volatile private var unknown = emptyMap<Int, String>()
 
     private val cacheLock = Mutex()
     private var cache: MutableMap<String, JSONObject>? = null
@@ -71,7 +74,8 @@ class RatingLimitGate @Inject constructor(
             if (loaded) return
             _limits.value = prefs.all.mapNotNull { (key, value) ->
                 val id = key.removePrefix("p").toIntOrNull() ?: return@mapNotNull null
-                RatingLimit.fromCode(value as? String)?.let { id to it }
+                // The main profile is the one that takes limits off, so nothing unknown may lock it.
+                RatingLimit.ofSaved(value)?.takeIf { it.code == value || id != 1 }?.also { if (it.code != value) unknown = unknown + (id to value.toString()) }?.let { id to it }
             }.toMap()
             loaded = true
         }
@@ -82,22 +86,69 @@ class RatingLimitGate @Inject constructor(
         return _limits.value[profileId]
     }
 
+    /** False while the limits have not been read yet. */
+    fun knownWithoutLimit(profileId: Int): Boolean = loaded && _limits.value[profileId] == null
+
     fun activeLimit(): RatingLimit? = limitFor(profileManager.activeProfileId.value)
 
     fun setLimit(profileId: Int, limit: RatingLimit?) {
         ensureLoaded()
         prefs.edit().apply { if (limit == null) remove("p$profileId") else putString("p$profileId", limit.code) }.apply()
+        unknown = unknown - profileId
         _limits.value = if (limit == null) _limits.value - profileId else _limits.value + (profileId to limit)
+    }
+
+    /** For a profile that is about to be made. False when the limit is not on the storage; then nothing of it stays. */
+    fun saveForNewProfile(profileId: Int, limit: RatingLimit): Boolean {
+        ensureLoaded()
+        if (!prefs.edit().putString("p$profileId", limit.code).commit()) {
+            forgetProfile(profileId)
+            return false
+        }
+        unknown = unknown - profileId
+        _limits.value = _limits.value + (profileId to limit)
+        return true
     }
 
     /** A removed profile's slot is reused by the next new profile, which must not inherit the limit. */
     fun forgetProfile(profileId: Int) = setLimit(profileId, null)
 
+    /** Drops the limits a restored backup left for profiles that are gone, once the account has said which there are. */
+    fun forgetOthers(profileIds: Set<Int>) {
+        ensureLoaded()
+        (_limits.value.keys - profileIds - 1).forEach(::forgetProfile)
+    }
+
     fun forgetAll() {
         ensureLoaded()
         prefs.edit().apply { prefs.all.keys.forEach { remove(it) } }.apply()
+        unknown = emptyMap()
         _limits.value = emptyMap()
         synchronized(unlocked) { unlocked.clear() }
+    }
+
+    /** Takes every limit off the box; [account] gets its own back with [putBack]. */
+    fun setAside(account: String) {
+        ensureLoaded()
+        if (!aside.keep(account, _limits.value.mapValues { (id, limit) -> unknown[id] ?: limit.code })) Log.w(TAG, "The limits could not be kept for the next sign-in")
+        forgetAll()
+    }
+
+    /**
+     * Before the profiles of [account] show up on this box. Where a profile already has a limit here, the stricter one
+     * counts.
+     */
+    fun putBack(account: String, profileIds: Set<Int>) {
+        ensureLoaded()
+        val codes = aside.waiting(account, profileIds)
+        val back = codes.mapNotNull { (id, code) -> RatingLimit.ofSaved(code)?.takeIf { it.code == code || id != 1 }?.let { id to it } }.toMap().filter { (id, limit) ->
+            _limits.value[id]?.let { here -> limit.highest < here.highest } ?: true
+        }
+        // Not lost when Arc is closed in between: the kept ones only go once these are on the storage.
+        val saved = back.isEmpty() || prefs.edit().apply { back.keys.forEach { id -> putString("p$id", codes.getValue(id)) } }.commit()
+        unknown = unknown + back.filter { (id, limit) -> codes.getValue(id) != limit.code }.mapValues { codes.getValue(it.key) }
+        _limits.value = _limits.value + back
+        if (saved) aside.done(account)
     }
 
     /** Unlocked titles last until the next profile pick, even when the same profile is picked again. */

@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -423,6 +424,7 @@ class PluginManager @Inject constructor(
         val pinnedProfileId = PluginSyncProfile.current()
         syncJob = syncScope.launch(pinnedProfileId?.let(::PluginSyncProfile) ?: kotlin.coroutines.EmptyCoroutineContext) {
             kotlinx.coroutines.delay(500)
+            if (!pluginSyncService.hasUnsentChange()) return@launch
             val result = pluginSyncService.pushToRemote()
             Log.d(TAG, "triggerRemoteSync: push result=${result.isSuccess} ${result.exceptionOrNull()?.message ?: ""}")
         }
@@ -683,6 +685,7 @@ class PluginManager @Inject constructor(
             .distinctBy { normalizeUrl(it.url) }
         val remoteUrlSet = normalizedRemote.map { normalizeUrl(it.url) }.toSet()
 
+        val changeWaiting = pendingPushAfterSync
         val initialLocalRepos = dataStore.repositories.first()
         val initialLocalByNormalizedUrl = initialLocalRepos.associateBy { normalizeUrl(it.url) }
         val shouldRemoveMissingLocal = if (removeMissingLocal && normalizedRemote.isEmpty() && initialLocalRepos.isNotEmpty()) {
@@ -724,11 +727,18 @@ class PluginManager @Inject constructor(
         val extras = currentRepos
             .filter { normalizeUrl(it.url) !in remoteUrlSet }
 
-        val reordered = if (shouldRemoveMissingLocal) remoteOrderedRepos else remoteOrderedRepos + extras
+        val initialIds = initialLocalRepos.map { it.id }.toSet()
+        val addedMeanwhile = extras.filter { it.id !in initialIds }
+        val reordered = remoteOrderedRepos + if (shouldRemoveMissingLocal) addedMeanwhile else extras
         if (reordered.map { it.id } != currentRepos.map { it.id }) {
             dataStore.saveRepositories(reordered)
         }
         pruneOrphanedScrapersLocked(reordered)
+        // What this did to the list is the account's doing, not a change to send back.
+        pendingPushAfterSync = changeWaiting || addedMeanwhile.isNotEmpty()
+        pluginSyncService.listTakenOver(
+            missing = normalizedRemote.filter { normalizeUrl(it.url) !in currentByNormalizedUrl }.map { it.url }
+        )
     }
 
     private suspend fun deleteScraperArtifact(scraper: ScraperInfo) {
@@ -767,6 +777,27 @@ class PluginManager @Inject constructor(
         dataStore.saveScrapers(currentScrapers.filter { it.repositoryId in validRepoIds })
     }
 
+    private suspend fun pruneScrapersRemovedFromManifest(
+        existingScrapers: MutableList<ScraperInfo>,
+        repoId: String,
+        manifestScraperIds: Set<String>
+    ) {
+        // An empty list is treated as a bad answer, so it never costs the user their providers.
+        if (manifestScraperIds.isEmpty()) return
+        val removed = scrapersDroppedFromRepo(existingScrapers, repoId, manifestScraperIds)
+        if (removed.isEmpty()) return
+
+        Log.w(
+            TAG,
+            "Pruning ${removed.size} scraper(s) removed from repository $repoId manifest"
+        )
+        removed.forEach { deleteScraperArtifact(it) }
+        val removedIds = removed.mapTo(HashSet()) { it.id }
+        existingScrapers.removeAll {
+            it.repositoryId == repoId && it.id in removedIds
+        }
+    }
+
     /** Convenience overload for plain URL lists (no type hints) */
     @JvmName("reconcileWithRemoteRepoUrlStrings")
     suspend fun reconcileWithRemoteRepoUrls(
@@ -783,14 +814,24 @@ class PluginManager @Inject constructor(
      * Refresh a repository - re-download manifest and scrapers
      */
     suspend fun refreshRepository(repoId: String): Result<Unit> =
-        reconcileMutex.withLock { refreshRepositoryLocked(repoId) }
+        withContext(PluginSyncProfile(dataStore.activeListOwnerId())) {
+            reconcileMutex.withLock { refreshRepositoryLocked(repoId) }
+        }
 
     /**
      * Refresh every installed repository once per process, like addon manifests are
      * refreshed on startup. Runs sequentially because scraper writes replace the
      * whole list and concurrent repository downloads would drop each other's rows.
+     *
+     * All of it stays with one profile: a list is read before the downloads and saved after them, so a
+     * profile switch in between would put one profile's list into the other's.
      */
     suspend fun refreshAllRepositories() {
+        val profileId = dataStore.activeListOwnerId()
+        withContext(PluginSyncProfile(profileId)) { refreshRepositoriesOf(profileId) }
+    }
+
+    private suspend fun refreshRepositoriesOf(profileId: Int) {
         reconcileMutex.withLock { pruneOrphanedScrapersLocked() }
         val now = System.currentTimeMillis()
         val activeScrapers = scrapers.first()
@@ -805,7 +846,9 @@ class PluginManager @Inject constructor(
                 )
             }
         Log.d(TAG, "Startup plugin refresh: ${repos.size} repositories")
-        repos.forEach { repo ->
+        for (repo in repos) {
+            // The viewer has moved on to another list; the rest is due again at the next start.
+            if (dataStore.activeListOwnerId() != profileId) return
             // Lock per repository so a long sweep does not block add/remove/toggle for minutes.
             // Providers a repository added since the last refresh arrive off, as from a synced repository.
             reconcileMutex.withLock { refreshRepositoryLocked(repo.id, newProvidersOff = true) }
@@ -834,9 +877,6 @@ class PluginManager @Inject constructor(
 
             // Re-download scrapers
             downloadJsScrapers(repo.id, repo.url, manifest.scrapers, startOff = newProvidersOff)
-            if (manifest.scrapers.isNotEmpty()) {
-                removeScrapersDroppedFromRepo(repo.id, manifest.scrapers.map { "${repo.id}:${it.id}" }.toSet())
-            }
             settleJsScraperCount(repo.id)
 
             Result.success(Unit)
@@ -897,32 +937,33 @@ class PluginManager @Inject constructor(
      * Toggle scraper enabled state
      */
     suspend fun toggleScraper(scraperId: String, enabled: Boolean) =
-        reconcileMutex.withLock {
-            val scraperList = dataStore.scrapers.first()
-            val updatedScrapers = scraperList.map { scraper ->
-                if (scraper.id == scraperId) scraper.copy(enabled = enabled) else scraper
-            }
-            dataStore.saveScrapers(updatedScrapers)
+        changeScrapers { scraper ->
+            if (scraper.id == scraperId) scraper.copy(enabled = enabled) else scraper
         }
 
-    suspend fun setProvidersForRepo(repoId: String, enabledIds: Set<String>) {
-        val updatedScrapers = dataStore.scrapers.first().map { scraper ->
+    suspend fun setProvidersForRepo(repoId: String, enabledIds: Set<String>) =
+        changeScrapers { scraper ->
             if (scraper.repositoryId == repoId) scraper.copy(enabled = scraper.id in enabledIds) else scraper
         }
-        dataStore.saveScrapers(updatedScrapers)
-    }
 
     /**
      * Toggle all scrapers belonging to a repository
      */
     suspend fun toggleAllScrapersForRepo(repoId: String, enabled: Boolean) =
-        reconcileMutex.withLock {
-            val scraperList = dataStore.scrapers.first()
-            val updatedScrapers = scraperList.map { scraper ->
-                if (scraper.repositoryId == repoId) scraper.copy(enabled = enabled) else scraper
-            }
-            dataStore.saveScrapers(updatedScrapers)
+        changeScrapers { scraper ->
+            if (scraper.repositoryId == repoId) scraper.copy(enabled = enabled) else scraper
         }
+
+    /**
+     * A viewer's choice waits for a refresh that is downloading, or that refresh would save over it. It belongs to
+     * the profile it was made in and goes through even when the page closes meanwhile.
+     */
+    private suspend fun changeScrapers(change: (ScraperInfo) -> ScraperInfo) {
+        val profileId = dataStore.writableProfileId() ?: return
+        withContext(NonCancellable + PluginSyncProfile(profileId)) {
+            reconcileMutex.withLock { dataStore.saveScrapers(dataStore.scrapers.first().map(change)) }
+        }
+    }
 
     /**
      * Toggle plugins globally enabled
@@ -1361,11 +1402,14 @@ class PluginManager @Inject constructor(
         startOff: Boolean = false
     ) = withContext(Dispatchers.IO) {
         val baseUrl = manifestUrl.substringBeforeLast("/")
+        val manifestScraperIds = scraperInfos.mapTo(HashSet()) { "$repoId:${it.id}" }
         val existingScrapers = dataStore.scrapers.first().toMutableList()
         val existingRepoScrapers = existingScrapers.filter { it.repositoryId == repoId }
-        val repoDisabled = existingRepoScrapers.any {
+        val retainedRepoScrapers = existingRepoScrapers.filter { it.id in manifestScraperIds }
+        val repoStateScrapers = retainedRepoScrapers.ifEmpty { existingRepoScrapers }
+        val repoDisabled = repoStateScrapers.any {
             it.manifestEnabled && !PluginSafety.isVideoEasyScraper(it.id, it.name, it.filename)
-        } && existingRepoScrapers.none { it.enabled }
+        } && repoStateScrapers.none { it.enabled }
         
         scraperInfos.forEach { info ->
             try {
@@ -1456,7 +1500,8 @@ class PluginManager @Inject constructor(
                 Log.e(TAG, "Error downloading scraper ${info.name}: ${e.message}", e)
             }
         }
-        
+
+        pruneScrapersRemovedFromManifest(existingScrapers, repoId, manifestScraperIds)
         dataStore.saveScrapers(existingScrapers)
     }
 

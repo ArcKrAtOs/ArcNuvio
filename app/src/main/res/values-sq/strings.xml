@@ -2613,13 +2613,11 @@
     <string name="supporters_error_load">Nuk mund të ngarkohen mbështetësit.</string>
     <string name="contributors_error_load">Nuk mund të ngarkohen kontribuesit.</string>
     <string name="sponsors_error_load">Nuk mund të ngarkohen sponsorët.</string>
-    <string name="contributors_error_api_not_configured">API-ja e kontribuesve nuk është konfiguruar.</string>
     <string name="contributors_error_api_http">Gabim i API-së së kontribuesve: %1$d</string>
     <string name="supporters_error_api_http">Gabim i API-së së donacioneve: %1$d</string>
     <string name="sponsors_error_api_http">Gabim i API-së së sponsorëve: %1$d</string>
     <!-- Contributor role badges -->
     <string name="contributor_role_translator">Përkthyes</string>
-    <string name="contributor_role_maintainer">Mirëmbajtës</string>
     <!-- Network / safe API errors -->
     <string name="network_error_empty_response_body">Trup përgjigjeje bosh</string>
     <string name="network_error_unknown">Ndodhi një gabim i panjohur</string>
@@ -2909,9 +2907,9 @@
     <string name="proxy_failed_unreachable">Arc nuk e arriti ndërmjetësin. Kontrolloni adresën, portën dhe llojin.</string>
     <string name="proxy_failed_rejected">Ndërmjetësi e refuzoi emrin e përdoruesit ose fjalëkalimin.</string>
     <string name="player_error_card_proxy_unreachable_title">Arc nuk e arriti ndërmjetësin tuaj</string>
-    <string name="player_error_card_proxy_unreachable">Transmetimet kalojnë përmes ndërmjetësit tuaj (%1$s) dhe ai nuk arrihet, ndaj asgjë nuk u dërgua jashtë tij. Kontrolloni ndërmjetësin ose çaktivizoni Ndërmjetësi i transmetimeve te Cilësimet, Të avancuara.</string>
+    <string name="player_error_card_proxy_unreachable">Transmetimet kalojnë përmes ndërmjetësit tuaj (%1$s) dhe ai nuk arrihet, ndaj asgjë nuk u dërgua jashtë tij. Kontrolloni ndërmjetësin ose çaktivizoni Ndërmjetësi i transmetimeve te Cilësimet.</string>
     <string name="player_error_card_proxy_rejected_title">Ndërmjetësi juaj e refuzoi Arc</string>
-    <string name="player_error_card_proxy_rejected">Ndërmjetësi juaj (%1$s) refuzoi emrin e përdoruesit ose fjalëkalimin. Kontrollojini te Cilësimet, Të avancuara, Ndërmjetësi i transmetimeve.</string>
+    <string name="player_error_card_proxy_rejected">Ndërmjetësi juaj (%1$s) refuzoi emrin e përdoruesit ose fjalëkalimin. Kontrollojini te Cilësimet, Ndërmjetësi i transmetimeve.</string>
     <string name="player_error_card_proxy_mpv_title">MPV nuk mund të përdorë ndërmjetës SOCKS5</string>
     <string name="player_error_card_proxy_mpv">Ndërmjetësi i transmetimeve është caktuar në SOCKS5, të cilin luajtësi MPV nuk e përdor, ndaj ky burim nuk u hap. Luajeni me ExoPlayer ose përdorni ndërmjetës HTTP.</string>
 </resources>

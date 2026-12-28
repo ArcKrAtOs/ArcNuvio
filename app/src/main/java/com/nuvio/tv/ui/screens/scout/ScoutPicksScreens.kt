@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.scout
 
+import com.nuvio.tv.domain.model.ScoreSource
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import com.nuvio.tv.domain.model.ScoutRating
 import com.nuvio.tv.domain.model.ScoutTitle
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.components.GridContentCard
+import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.screens.scout.ask.AskButton
 import com.nuvio.tv.ui.screens.scout.ask.Panel
 import com.nuvio.tv.ui.screens.scout.ask.QuestionField
@@ -103,6 +105,7 @@ class ScoutQuickStartViewModel @Inject constructor(
 
     fun load() {
         aiStore.update { it.copy(quickStartOffered = true) }
+        state.update { it.copy(loading = true) }
         viewModelScope.launch {
             val key = BuildConfig.TMDB_API_KEY
             val films = runCatching { tmdbApi.discoverMovies(apiKey = key, sortBy = "popularity.desc", voteCountGte = QUICK_MIN_VOTES) }
@@ -151,6 +154,7 @@ private fun ScoutPick.toCard() = MetaPreview(
     releaseInfo = released?.take(4),
     released = released,
     imdbRating = rating,
+    scoreSource = ScoreSource.TMDB,
     voteCount = votes,
     genres = emptyList()
 )
@@ -165,7 +169,7 @@ fun ScoutQuickStartScreen(onDone: () -> Unit, viewModel: ScoutQuickStartViewMode
     val state by viewModel.state.collectAsStateWithLifecycle()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { viewModel.load() }
-    LaunchedEffect(state.picks.isNotEmpty()) { if (state.picks.isNotEmpty()) runCatching { first.requestFocus() } }
+    LaunchedEffect(state.loading) { runCatching { first.requestFocus() } }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -179,11 +183,32 @@ fun ScoutQuickStartScreen(onDone: () -> Unit, viewModel: ScoutQuickStartViewMode
                 style = MaterialTheme.typography.bodyLarge,
                 color = NuvioTheme.colors.TextSecondary
             )
-            AskButton(stringResource(R.string.scout_picks_quick_skip), onDone)
+            AskButton(
+                stringResource(R.string.scout_picks_quick_skip),
+                onDone,
+                modifier = if (state.loading) Modifier.focusRequester(first) else Modifier
+            )
             AskButton(stringResource(R.string.scout_picks_quick_done), { viewModel.finish(onDone) }, primary = true, enabled = state.chosen.isNotEmpty())
         }
         Text(stringResource(R.string.scout_picks_quick_sub), style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary)
-        LazyVerticalGrid(
+        if (state.picks.isEmpty()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg, Alignment.CenterVertically)
+            ) {
+                if (state.loading) {
+                    LoadingIndicator()
+                } else {
+                    Text(
+                        stringResource(R.string.scout_picks_quick_failed),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = NuvioTheme.colors.TextPrimary
+                    )
+                    AskButton(stringResource(R.string.action_retry), viewModel::load, modifier = Modifier.focusRequester(first), primary = true)
+                }
+            }
+        } else LazyVerticalGrid(
             columns = GridCells.Adaptive(150.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(NuvioTheme.spacing.xs),

@@ -15,8 +15,12 @@ internal class PassthroughWaterLevelPacer(
     private var firstPtsUs: Long = C.TIME_UNSET
     private var lastAcceptedPtsUs: Long = C.TIME_UNSET
     private var positionAnchorUs: Long = C.TIME_UNSET
+    private var positionReadAtMs: Long = 0L
+    private var positionMoved: Boolean = false
+    private var leapAtPlayingMs: Long = NO_LEAP
     private var gapCheckedPtsUs: Long = C.TIME_UNSET
     private var lastStepUs: Long = 0L
+    private var jumpedAhead: Boolean = false
     private var sampleMimeType: String? = null
     private var iecPacked: Boolean = false
     private var pacingReported: Boolean = false
@@ -32,11 +36,30 @@ internal class PassthroughWaterLevelPacer(
         positionAnchorUs = C.TIME_UNSET
         gapCheckedPtsUs = C.TIME_UNSET
         lastStepUs = 0L
+        jumpedAhead = false
         pacingReported = false
         frozenPlayingMs = 0L
         if (playing) {
             playStartedAtMs = nowMs
         }
+    }
+
+    /**
+     * The own IEC track counts the sound it has played from the first buffer on, so it has to start a new timeline
+     * where the stream's time jumps. The limit is Media3's own: a shorter jump would stay in the clock for good here,
+     * not only be waited out. Time going back counts only after a jump ahead, which it takes back.
+     */
+    fun jumpsAt(presentationTimeUs: Long): Boolean {
+        if (!iecPacked || presentationTimeUs == C.TIME_UNSET || lastAcceptedPtsUs == C.TIME_UNSET) return false
+        val stepUs = presentationTimeUs - lastAcceptedPtsUs
+        return isGap(stepUs) || (jumpedAhead && stepUs <= -IEC_GAP_MIN_US)
+    }
+
+    fun onJump(presentationTimeUs: Long, nowMs: Long) {
+        val stepUs = presentationTimeUs - lastAcceptedPtsUs
+        onDiagnosticEvent?.invoke("iec_time_jump mime=$sampleMimeType stepUs=$stepUs atUs=$presentationTimeUs")
+        onTimelineReset(nowMs)
+        jumpedAhead = stepUs > 0L
     }
 
     fun setIecPacked(packed: Boolean) {
@@ -64,6 +87,7 @@ internal class PassthroughWaterLevelPacer(
         positionAnchorUs = C.TIME_UNSET
         gapCheckedPtsUs = C.TIME_UNSET
         lastStepUs = 0L
+        jumpedAhead = false
         pacingReported = false
     }
 
@@ -73,6 +97,7 @@ internal class PassthroughWaterLevelPacer(
         positionAnchorUs = C.TIME_UNSET
         gapCheckedPtsUs = C.TIME_UNSET
         lastStepUs = 0L
+        jumpedAhead = false
         frozenPlayingMs = 0L
         if (playing) {
             playStartedAtMs = nowMs
@@ -118,7 +143,8 @@ internal class PassthroughWaterLevelPacer(
     }
 
     private fun isGap(stepUs: Long): Boolean =
-        lastStepUs > 0L && stepUs >= GAP_MIN_US && stepUs >= lastStepUs * GAP_MIN_STEPS
+        lastStepUs > 0L && stepUs >= (if (iecPacked) IEC_GAP_MIN_US else GAP_MIN_US) &&
+            stepUs >= lastStepUs * GAP_MIN_STEPS
 
     fun onBufferAccepted(presentationTimeUs: Long) {
         if (presentationTimeUs == C.TIME_UNSET) return
@@ -138,16 +164,45 @@ internal class PassthroughWaterLevelPacer(
         }
         if (positionAnchorUs == C.TIME_UNSET) {
             positionAnchorUs = sinkPositionUs
+            positionReadAtMs = nowMs
+            positionMoved = false
+            leapAtPlayingMs = NO_LEAP
             return sinkPositionUs
         }
         val speed = normalizeSpeed(playbackSpeed)
-        val wallCapUs = positionAnchorUs + playingWallUs(nowMs, speed) + POSITION_LEAD_SLACK_US
+        noteFirstMove(sinkPositionUs, nowMs, speed)
+        val wallCapUs = positionAnchorUs + if (leapAtPlayingMs != NO_LEAP) {
+            ((playingWallMs(nowMs) - leapAtPlayingMs) * speed * 1000.0).toLong()
+        } else {
+            playingWallUs(nowMs, speed) + POSITION_LEAD_SLACK_US
+        }
         val writtenCapUs = if (lastAcceptedPtsUs != C.TIME_UNSET) {
             lastAcceptedPtsUs + POSITION_LEAD_SLACK_US
         } else {
             Long.MAX_VALUE
         }
         return min(sinkPositionUs, min(wallCapUs, writtenCapUs))
+    }
+
+    /**
+     * Some outputs only start once their whole buffer is full and then take all of it at once: the clock stands still
+     * and leaps ahead by the buffer, while the sound is only just starting. The film's time runs on from that moment.
+     * An output that only reports late can't have played more than the time since play, so it is never taken for one.
+     * Nor is a clock beyond the sound written so far: that is a wrong reading, not a buffer taken at once.
+     */
+    private fun noteFirstMove(sinkPositionUs: Long, nowMs: Long, speed: Float) {
+        val sinceReadMs = nowMs - positionReadAtMs
+        positionReadAtMs = nowMs
+        if (positionMoved || iecPacked || sinkPositionUs <= positionAnchorUs) return
+        positionMoved = true
+        val stepUs = sinkPositionUs - positionAnchorUs
+        if (stepUs < LEAP_MIN_US || sinceReadMs >= LEAP_READ_MAX_MS) return
+        if (lastAcceptedPtsUs == C.TIME_UNSET || sinkPositionUs > lastAcceptedPtsUs + POSITION_LEAD_SLACK_US) return
+        val waitedUs = playingWallUs(nowMs, speed)
+        val leap = stepUs > waitedUs + LEAP_MARGIN_US
+        if (leap) leapAtPlayingMs = playingWallMs(nowMs)
+        val kind = if (leap) "water_level_leap" else "water_level_leap_unsure"
+        onDiagnosticEvent?.invoke("$kind mime=$sampleMimeType stepUs=$stepUs waitedUs=$waitedUs")
     }
 
     fun writeAheadCeilingUs(): Long {
@@ -173,7 +228,13 @@ internal class PassthroughWaterLevelPacer(
         const val TRUEHD_WRITE_AHEAD_US = 800_000L
         const val IEC_WRITE_AHEAD_US = 1_000_000L
         const val POSITION_LEAD_SLACK_US = 100_000L
+        const val LEAP_MIN_US = 300_000L
+        /** The player reads the position every few tens of ms; after a longer break a long first step proves nothing. */
+        const val LEAP_READ_MAX_MS = 100L
+        const val LEAP_MARGIN_US = 50_000L
+        private const val NO_LEAP = -1L
         const val GAP_MIN_US = 500_000L
+        const val IEC_GAP_MIN_US = 200_000L
         /** Files that carry their sound in long pieces step far each time; a gap is well beyond the usual step. */
         const val GAP_MIN_STEPS = 4
 

@@ -20,6 +20,7 @@ import com.nuvio.tv.core.streamrules.StreamRulesFixtures.stream
 import com.nuvio.tv.core.streamrules.SourcePriority
 import com.nuvio.tv.core.streamrules.SourceType
 import com.nuvio.tv.core.streamrules.StylePresets
+import com.nuvio.tv.core.streamrules.TitleNames
 import com.nuvio.tv.core.streamrules.Tier
 import com.nuvio.tv.core.streamrules.TitleKind
 import com.nuvio.tv.core.streamrules.VideoCodec
@@ -113,6 +114,26 @@ class StreamListViewTest {
         assertEquals(result.view.total, filtered.view.total)
         assertTrue(filtered.streams.all { StreamReader.read(it).source == com.nuvio.tv.core.streamrules.SourceType.REMUX })
         assertEquals(filtered.streams.first(), filtered.view.playBest!!.stream)
+    }
+
+    @Test
+    fun `Play best goes round a busy host with a copy from the add-on in view only`() {
+        val rules = StreamRules(style = ViewingStyle.STREAMING_4K, choices = StylePresets.defaultChoices(ViewingStyle.STREAMING_4K), device = tv)
+        val name = "Film.2160p.WEB-DL.DV.HDR10.DDP5.1.H.265-FLUX"
+        val row = stream(name, addon = "Comet", sizeBytes = 21 * GB, url = "https://busy.example/a.mkv")
+        val copy = stream(name, addon = "AIOStreams", sizeBytes = 21 * GB, url = "https://free.example/a.mkv")
+        val all = listOf(row, copy)
+        val ranking = rank(all, rules)
+        assertEquals(row, cut(ranking, all).view.playBest!!.stream)
+        val hosts = com.nuvio.tv.core.player.BusyHosts.app
+        try {
+            hosts.onAnswer("busy.example", 429, null)
+            hosts.onSourceLeft()
+            assertEquals(copy, cut(ranking, all).view.playBest!!.stream)
+            assertEquals(row, cut(ranking, listOf(row)).view.playBest!!.stream)
+        } finally {
+            hosts.onAnswer("busy.example", 200, null)
+        }
     }
 
     @Test
@@ -264,6 +285,20 @@ class StreamListViewTest {
         assertTrue(compiled.isCustom && compiled.plainList)
         assertFalse(AutoPlaySelection.rulesFor(AutoPlayRules(), null, rules).plainList)
         assertFalse(AutoPlaySelection.rulesFor(AutoPlayRules(), null, null).plainList)
+    }
+
+    @Test
+    fun `a file of another title carries its reason to its row, under the viewer's own rules too`() {
+        val names = TitleNames(setOf("Super Why!"), originalKnown = true, othersKnown = false)
+        val wrong = stream("[TB] AIOS 1080p", addon = "AIOS", filename = "Key and Peele S01E01 Bitch BluRay 1080p AVC TrueHD 5 1 REMUX-FraMeSToR.mkv", sizeBytes = 5 * GB)
+        val right = stream("[TB] Eagle 1080p", addon = "Eagle", filename = "Super WHY! (2007) - S01E01 - The Three Little Pigs.mkv", sizeBytes = GB)
+        val style = ViewingStyle.HOME_CINEMA
+        for (rules in listOf(custom(StreamListSort.SOURCE_ORDER), StreamRules(style = style, choices = StylePresets.defaultChoices(style)))) {
+            val shown = cut(rank(listOf(wrong, right), rules.copy(titles = names)), listOf(wrong, right))
+            val rows = shown.streams.zip(shown.view.rows).toMap()
+            assertEquals(rules.style.name, listOf(Reason(ReasonKind.ANOTHER_TITLE, "Key and Peele")), rows.getValue(wrong).ownReasons)
+            assertEquals(rules.style.name, emptyList<Reason>(), rows.getValue(right).ownReasons)
+        }
     }
 
     @Test

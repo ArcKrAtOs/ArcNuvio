@@ -60,6 +60,8 @@ import com.nuvio.tv.ui.components.rememberPosterCardStyle
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.home.HomeEvent
 import com.nuvio.tv.ui.screens.home.HomeViewModel
+import com.nuvio.tv.ui.screens.home.posterOpener
+import com.nuvio.tv.ui.screens.home.rowPosterOpener
 import com.nuvio.tv.ui.screens.search.SearchEvent
 import com.nuvio.tv.ui.screens.search.SearchViewModel
 import com.nuvio.tv.domain.model.MetaPreview
@@ -124,7 +126,8 @@ fun CatalogSeeAllScreen(
     // Persist the focused catalog item by stable id (not grid index) so return-from-Details
     // can re-focus the same poster even if the row reloads or the first cell steals focus.
     var focusedItemKey by rememberSaveable(catalogKey) { mutableStateOf<String?>(null) }
-    var shouldRestoreFocus by rememberSaveable(catalogKey) { mutableStateOf(true) }
+    // Not saved: coming back, the first poster must not take focus and the saved key before the restore.
+    var shouldRestoreFocus by remember(catalogKey) { mutableStateOf(true) }
     var restoreRequestFailed by remember(catalogKey) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -288,11 +291,7 @@ fun CatalogSeeAllScreen(
                             },
                             onClick = {
                                 focusedItemKey = itemFocusKey
-                                onNavigateToDetail(
-                                    item.id,
-                                    item.apiType,
-                                    catalogRow.addonBaseUrl
-                                )
+                                posterOpener(onNavigateToDetail)(item, catalogRow.addonBaseUrl)
                             },
                             onLongPress = {
                                 focusedItemKey = itemFocusKey
@@ -312,7 +311,7 @@ fun CatalogSeeAllScreen(
                                 modifier = Modifier
                                     .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(posterCardStyle.width))
                             ) {
-                                androidx.tv.material3.Card(
+                                com.nuvio.tv.ui.light.Card(
                                     onClick = {},
                                     modifier = Modifier
                                         .then(
@@ -320,8 +319,8 @@ fun CatalogSeeAllScreen(
                                             else Modifier.width(posterCardStyle.width).height(posterCardStyle.height)
                                         )
                                         .then(Modifier.focusProperties { canFocus = false }),
-                                    shape = androidx.tv.material3.CardDefaults.shape(shape = cardShape),
-                                    colors = androidx.tv.material3.CardDefaults.colors(
+                                    shape = com.nuvio.tv.ui.light.CardDefaults.shape(shape = cardShape),
+                                    colors = com.nuvio.tv.ui.light.CardDefaults.colors(
                                         containerColor = arcSurfaceColor(NuvioTheme.colors.BackgroundCard),
                                         focusedContainerColor = arcSurfaceColor(NuvioTheme.colors.BackgroundCard)
                                     )
@@ -372,8 +371,8 @@ fun CatalogSeeAllScreen(
         com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost(
             state = posterOptionsState,
             controller = posterOptionsController,
-            onNavigateToDetail = { id, type2, addonBaseUrl ->
-                onNavigateToDetail(id, type2, addonBaseUrl)
+            onNavigateToDetail = remember(posterOptionsState.target, onNavigateToDetail) {
+                rowPosterOpener(listOfNotNull(posterOptionsState.target), onNavigateToDetail)
             }
         )
     }

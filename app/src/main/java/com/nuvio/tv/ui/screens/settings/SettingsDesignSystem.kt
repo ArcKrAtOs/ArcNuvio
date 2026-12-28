@@ -2,8 +2,12 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.components.dialogButtons
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import com.nuvio.tv.ui.light.PaintedText
+import com.nuvio.tv.ui.light.PaintedIcon
 import com.nuvio.tv.ui.v2.components.arcInset
 import com.nuvio.tv.ui.v2.components.arcControlFocusFill
 import com.nuvio.tv.ui.v2.components.arcControlFocusContent
@@ -46,9 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -96,12 +98,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardBorder
-import androidx.tv.material3.CardColors
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardBorder
+import com.nuvio.tv.ui.light.CardColors
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -551,7 +553,7 @@ internal fun SettingsTopBarTab(
     } else {
         modifier
     }
-    val contentColor by animateColorAsState(
+    val contentColor = animateColorAsState(
         targetValue = when {
             isFocused -> if (glideIndicator) Color.White else NuvioTheme.colors.OnSecondary
             isSelected -> NuvioTheme.colors.TextPrimary
@@ -603,29 +605,18 @@ internal fun SettingsTopBarTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (rawIconRes != null) {
-                Image(
-                    painter = rememberRawSvgPainter(rawIconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(contentColor)
-                )
+                PaintedIcon(rememberRawSvgPainter(rawIconRes), { contentColor.value }, Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
             } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp)
-                )
+                PaintedIcon(rememberVectorPainter(icon), { contentColor.value }, Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
             }
-            Text(
+            PaintedText(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = contentColor,
+                color = { contentColor.value },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -806,10 +797,14 @@ internal fun SettingsToggleRow(
     enabled: Boolean = true,
     titleTrailingIcon: ImageVector? = null,
     titleTrailingIconTint: Color = NuvioTheme.colors.TextPrimary,
-    expandSubtitleOnFocus: Boolean = false,
+    expandSubtitleOnFocus: Boolean = true,
     leadingIcon: ImageVector? = null,
     titleMaxLines: Int = 1
 ) {
+    if (!rememberRowTurn()) {
+        SettingsRowStandIn()
+        return
+    }
     val contentAlpha = if (enabled) 1f else 0.4f
     var isFocused by remember { mutableStateOf(false) }
 
@@ -857,7 +852,7 @@ internal fun SettingsToggleRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = NuvioTheme.textStyles.settingName,
                         color = settingsRowText(NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha), isFocused),
                         maxLines = titleMaxLines,
                         overflow = TextOverflow.Ellipsis,
@@ -875,12 +870,10 @@ internal fun SettingsToggleRow(
                 }
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-                    Text(
+                    UnfoldingExplanation(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
                         color = settingsRowText(NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha), isFocused, secondary = true),
-                        maxLines = if (expandSubtitleOnFocus && isFocused) 8 else 3,
-                        overflow = TextOverflow.Ellipsis
+                        selected = expandSubtitleOnFocus && isFocused
                     )
                 }
             }
@@ -925,6 +918,10 @@ internal fun SettingsActionRow(
     /** The colour the value names, shown as a small dot after it. */
     valueDot: Color? = null
 ) {
+    if (!rememberRowTurn()) {
+        SettingsRowStandIn()
+        return
+    }
     val contentAlpha = if (enabled) 1f else 0.4f
     var isFocused by remember { mutableStateOf(false) }
     val rowShape = shape ?: settingsRowShape()
@@ -986,7 +983,7 @@ internal fun SettingsActionRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = annotatedTitle ?: AnnotatedString(title),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = NuvioTheme.textStyles.settingName,
                         color = settingsRowText(NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha), isFocused),
                         maxLines = titleMaxLines,
                         overflow = TextOverflow.Ellipsis,
@@ -1060,12 +1057,15 @@ internal fun <T> SettingsSingleChoiceDialog(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     width: Dp = 420.dp,
-    maxHeight: Dp = 320.dp
+    /** No longer used: a list is as high as its rows and the screen allow. */
+    @Suppress("UNUSED_PARAMETER") maxHeight: Dp = 320.dp,
+    /** Where focus starts when that isn't the chosen option. */
+    focusedValue: T = selectedValue,
+    footer: (@Composable () -> Unit)? = null
 ) {
     val focusRequester = remember { FocusRequester() }
-    val focusedIndex = options.indexOfFirst { it.value == selectedValue }
+    val focusedIndex = options.indexOfFirst { it.value == focusedValue }
         .let { if (it >= 0) it else 0 }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = focusedIndex)
 
     NuvioDialog(
         onDismiss = onDismiss,
@@ -1075,107 +1075,86 @@ internal fun <T> SettingsSingleChoiceDialog(
         suppressFirstKeyUp = false
     ) {
         PickListEntryFallback(focusRequester)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
+        SettingsChoiceList(
+            start = focusedIndex,
+            startHasText = options.getOrNull(focusedIndex)?.let { !it.description.isNullOrBlank() || !it.warning.isNullOrBlank() || !it.note.isNullOrBlank() } == true,
+            listModifier = Modifier.pickListEntry(focusRequester)
         ) {
-            LazyColumn(
-                modifier = Modifier.pickListEntry(focusRequester),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm)
-            ) {
-                itemsIndexed(
-                    items = options,
-                    key = { index, option -> "$index-${option.value}" }
-                ) { index, option ->
-                    val isSelected = option.value == selectedValue
-                    var rowFocused by remember { mutableStateOf(false) }
-                    val pill = com.nuvio.tv.ui.v2.appearance.usesPureBlackLook()
-                    val titleColor = if (isSelected && !pill) settingsPickerChosenText() else NuvioTheme.colors.TextPrimary
-                    Card(
-                        onClick = { onOptionSelected(option.value) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (index == focusedIndex) Modifier.focusRequester(focusRequester) else Modifier)
-                            .onFocusChanged { rowFocused = it.isFocused }
-                            .settingsPickerRow(rowFocused, isSelected)
-                            .semantics {
-                                role = Role.RadioButton
-                                this.selected = isSelected
-                            },
-                        colors = settingsPickerRowColors(isSelected),
-                        border = settingsPickerRowBorder(),
-                        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-                        scale = CardDefaults.scale(focusedScale = 1f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(NuvioTheme.spacing.lg),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            option.leading?.let { leading ->
-                                leading()
-                                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.title,
-                                    color = settingsPickerText(titleColor, rowFocused),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontFamily = option.titleFontFamily
-                                )
-                                if (!option.description.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                                    Text(
-                                        text = option.description,
-                                        color = settingsPickerDetailText(rowFocused),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                if (!option.warning.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-                                    Text(
-                                        text = option.warning,
-                                        color = NuvioTheme.colors.Warning,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                if (!option.note.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-                                    Text(
-                                        text = option.note,
-                                        color = settingsPickerText(NuvioTheme.colors.Secondary, rowFocused, NuvioTheme.colors.Secondary),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            }
-                            if (!option.trailing.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-                                Text(
-                                    text = option.trailing,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = settingsPickerDetailText(rowFocused),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
-                                )
-                            }
-                            if (isSelected) {
-                                val tickColor = if (pill) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.Secondary
-                                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = settingsPickerTick(tickColor, rowFocused),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+            itemsIndexed(
+                items = options,
+                key = { index, option -> "$index-${option.value}" }
+            ) { index, option ->
+                val isSelected = option.value == selectedValue
+                val pill = com.nuvio.tv.ui.v2.appearance.usesPureBlackLook()
+                val titleColor = if (isSelected && !pill) settingsPickerChosenText() else NuvioTheme.colors.TextPrimary
+                SettingsChoiceRow(
+                    onClick = { onOptionSelected(option.value) },
+                    modifier = Modifier
+                        .then(if (index == focusedIndex) Modifier.focusRequester(focusRequester) else Modifier)
+                        .semantics {
+                            role = Role.RadioButton
+                            this.selected = isSelected
                         }
+                ) { rowFocused ->
+                    option.leading?.let { leading ->
+                        leading()
+                        Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = option.title,
+                            color = settingsPickerText(titleColor, rowFocused),
+                            style = NuvioTheme.textStyles.settingName,
+                            fontFamily = option.titleFontFamily
+                        )
+                        if (!option.description.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+                            Text(
+                                text = option.description,
+                                color = settingsPickerDetailText(rowFocused),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (!option.warning.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
+                            Text(
+                                text = option.warning,
+                                color = NuvioTheme.colors.Warning,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (!option.note.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
+                            Text(
+                                text = option.note,
+                                color = settingsPickerText(NuvioTheme.colors.Secondary, rowFocused, NuvioTheme.colors.Secondary),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    if (!option.trailing.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+                        Text(
+                            text = option.trailing,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = settingsPickerDetailText(rowFocused),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        )
+                    }
+                    if (isSelected) {
+                        val tickColor = if (pill) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.Secondary
+                        Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = settingsPickerTick(tickColor, rowFocused),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
         }
+        footer?.invoke()
     }
 }
 
@@ -1188,7 +1167,8 @@ internal fun <T> SettingsMultiChoiceDialog(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     width: Dp = 520.dp,
-    maxHeight: Dp = 420.dp,
+    /** No longer used: a list is as high as its rows and the screen allow. */
+    @Suppress("UNUSED_PARAMETER") maxHeight: Dp = 420.dp,
     maxSelections: Int? = null,
     preserveSelectionOrder: Boolean = false
 ) {
@@ -1196,7 +1176,6 @@ internal fun <T> SettingsMultiChoiceDialog(
     val selected = remember(selectedValues) { mutableStateListOf<T>().also { it.addAll(selectedValues) } }
     val firstSelectedIndex = options.indexOfFirst { option -> selectedValues.contains(option.value) }
         .let { if (it >= 0) it else 0 }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstSelectedIndex)
 
     NuvioDialog(
         onDismiss = onDismiss,
@@ -1207,83 +1186,60 @@ internal fun <T> SettingsMultiChoiceDialog(
     ) {
         PickListEntryFallback(focusRequester)
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxHeight),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
+            SettingsChoiceList(
+                start = firstSelectedIndex,
+                startHasText = !options.getOrNull(firstSelectedIndex)?.description.isNullOrBlank(),
+                modifier = Modifier.weight(1f, fill = false),
+                listModifier = Modifier.pickListEntry(focusRequester)
             ) {
-                LazyColumn(
-                    modifier = Modifier.pickListEntry(focusRequester),
-                    state = listState,
-                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                    contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm)
-                ) {
-                    itemsIndexed(
-                        items = options,
-                        key = { index, option -> "$index-${option.value}" }
-                    ) { index, option ->
-                        val isSelected = selected.contains(option.value)
-                        var rowFocused by remember { mutableStateOf(false) }
-                        val titleColor = if (isSelected) settingsPickerChosenText() else NuvioTheme.colors.TextPrimary
-                        Card(
-                            onClick = {
-                                if (isSelected) {
-                                    selected.remove(option.value)
-                                } else if (maxSelections == null || selected.size < maxSelections) {
-                                    selected.add(option.value)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(if (index == firstSelectedIndex) Modifier.focusRequester(focusRequester) else Modifier)
-                                .onFocusChanged { rowFocused = it.isFocused }
-                                .settingsPickerRow(rowFocused, isSelected)
-                                .semantics {
-                                    role = Role.Checkbox
-                                    toggleableState = if (isSelected) ToggleableState.On else ToggleableState.Off
-                                },
-                            colors = settingsPickerRowColors(isSelected),
-                            border = settingsPickerRowBorder(),
-                            shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-                            scale = CardDefaults.scale(focusedScale = 1f)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(NuvioTheme.spacing.lg),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = option.title,
-                                        color = settingsPickerText(titleColor, rowFocused),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontFamily = option.titleFontFamily
-                                    )
-                                    if (!option.description.isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                                        Text(
-                                            text = option.description,
-                                            color = settingsPickerDetailText(rowFocused),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                                if (isSelected) {
-                                    Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = settingsPickerTick(NuvioTheme.colors.Secondary, rowFocused),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                itemsIndexed(
+                    items = options,
+                    key = { index, option -> "$index-${option.value}" }
+                ) { index, option ->
+                    val isSelected = selected.contains(option.value)
+                    val titleColor = if (isSelected) settingsPickerChosenText() else NuvioTheme.colors.TextPrimary
+                    SettingsChoiceRow(
+                        onClick = {
+                            if (isSelected) {
+                                selected.remove(option.value)
+                            } else if (maxSelections == null || selected.size < maxSelections) {
+                                selected.add(option.value)
                             }
+                        },
+                        modifier = Modifier
+                            .then(if (index == firstSelectedIndex) Modifier.focusRequester(focusRequester) else Modifier)
+                            .semantics {
+                                role = Role.Checkbox
+                                toggleableState = if (isSelected) ToggleableState.On else ToggleableState.Off
+                            }
+                    ) { rowFocused ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.title,
+                                color = settingsPickerText(titleColor, rowFocused),
+                                style = NuvioTheme.textStyles.settingName,
+                                fontFamily = option.titleFontFamily
+                            )
+                            if (!option.description.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+                                Text(
+                                    text = option.description,
+                                    color = settingsPickerDetailText(rowFocused),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = settingsPickerTick(NuvioTheme.colors.Secondary, rowFocused),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -1319,10 +1275,10 @@ internal fun settingsPickerDetailText(focused: Boolean): Color =
     if (focused && arcLook() == ArcLook.PURE_BLACK) com.nuvio.tv.ui.v2.appearance.PureBlackLook.PillText.copy(alpha = .72f)
     else NuvioTheme.colors.TextSecondary
 
-/** The chosen row's name: the accent, white in the glass looks, where the accent tick marks the row. */
+/** The chosen row's name: as bright as the others, since the tick marks the row and an accent can be the dimmer one. */
 @Composable
 internal fun settingsPickerChosenText(): Color =
-    if (pickListGlass(arcLook())) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.Secondary
+    NuvioTheme.colors.TextPrimary
 
 /** The chosen row's tick: the accent, and the focus text on a focused glass row, whose tint takes the accent. */
 @Composable
@@ -1332,7 +1288,7 @@ internal fun pickListGlass(look: ArcLook): Boolean = look == ArcLook.LIQUID_GLAS
 
 /** Standard and Frosted Glass keep the dark card with the focus ring: in Frosted the pop-up's body is the glass. */
 @Composable
-private fun settingsPickerRowsPlain(): Boolean = arcLook().let { it == ArcLook.STANDARD || it == ArcLook.FROSTED_GLASS }
+internal fun settingsPickerRowsPlain(): Boolean = arcLook().let { it == ArcLook.STANDARD || it == ArcLook.FROSTED_GLASS }
 
 /** A pick-list row in a pop-up: Pure Black has its pale pill, Liquid Glass and Obsidian draw their own control. */
 @Composable
@@ -1380,7 +1336,7 @@ internal fun SettingsDialogActionRow(
     content: @Composable RowScope.() -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().dialogButtons(),
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm, horizontalAlignment),
         verticalAlignment = Alignment.CenterVertically,
         content = content
@@ -1427,7 +1383,7 @@ internal fun SettingsDialogActionButton(
                 text = text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = settingsRowText(if (enabled) base else base.copy(alpha = .4f), focused)
+                color = settingsRowText(base, focused && enabled)
             )
         }
         return
@@ -1439,12 +1395,13 @@ internal fun SettingsDialogActionButton(
                 text = text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (destructive) {
-                    if (focused) Color.Unspecified else NuvioTheme.colors.Error
-                } else if (primary && com.nuvio.tv.ui.v2.components.arcLook() != com.nuvio.tv.ui.v2.components.ArcLook.PURE_BLACK) {
-                    if (focused) com.nuvio.tv.ui.v2.components.arcControlFocusContent(NuvioTheme.colors.Secondary)
-                    else NuvioTheme.colors.Secondary
-                } else Color.Unspecified
+                // The highlighted body carries the accent already, so accent text on it can't be read.
+                color = when {
+                    focused -> Color.Unspecified
+                    destructive -> NuvioTheme.colors.Error
+                    primary && com.nuvio.tv.ui.v2.components.arcLook() != com.nuvio.tv.ui.v2.components.ArcLook.PURE_BLACK -> NuvioTheme.colors.Secondary
+                    else -> Color.Unspecified
+                }
             )
         }
         return

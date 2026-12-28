@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.domain.model.ScoreSource
+import com.nuvio.tv.domain.model.scoreText
 import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.domain.model.isPlaceholder
 
@@ -7,14 +9,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.ui.theme.NuvioSpacing
+import com.nuvio.tv.ui.theme.NuvioTextStyleTokens
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.stableItemKey
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.localizedContentType
@@ -29,6 +35,7 @@ import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.ui.util.StableMap
 import com.nuvio.tv.ui.util.StableSet
 import com.nuvio.tv.ui.util.asStable
+import com.nuvio.tv.ui.util.contentTextDirection
 
 internal val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 internal const val MODERN_HERO_TEXT_WIDTH_FRACTION = 0.42f
@@ -43,6 +50,13 @@ internal fun heroSettleDelayMs(gapSinceLastMoveMs: Long): Long =
     if (gapSinceLastMoveMs in 0 until MODERN_HERO_QUICK_KEYS_GAP_MS) MODERN_HERO_QUICK_KEYS_SETTLE_MS
     else MODERN_HERO_FOCUS_DEBOUNCE_MS
 internal val MODERN_ROW_HEADER_FOCUS_INSET = 40.dp
+internal val MODERN_ROW_TITLE_BOTTOM = 14.dp
+internal val MODERN_ROW_TITLE_END = 52.dp
+internal fun modernRowTitleStart(isV2: Boolean): Dp = if (isV2) 24.dp else 52.dp
+
+/** The row title's text style. The glide to a row off screen measures its title with it, so both must use this one. */
+internal fun modernRowTitleStyle(styles: NuvioTextStyleTokens, title: String): TextStyle =
+    styles.homeRowTitle.copy(fontWeight = FontWeight.SemiBold, textDirection = title.contentTextDirection())
 private val MODERN_ROW_CARD_BOTTOM_ROOM = 8.dp
 private const val MODERN_ROWS_VIEWPORT_MAX_FRACTION = 0.6f
 
@@ -55,6 +69,30 @@ internal fun modernRowsViewportHeight(screenHeight: Dp, fraction: Float, tallest
 /** Height the hero text block may take: the space above the rows, less a thin margin at the screen edge. */
 internal fun modernHeroTextMaxHeight(screenHeight: Dp, rowsViewportHeight: Dp): Dp =
     (screenHeight - rowsViewportHeight - NuvioSpacing.tokens.lg - NuvioSpacing.tokens.xs).coerceAtLeast(0.dp)
+
+internal val HERO_LOGO_HEIGHT = 100.dp
+private val HERO_LOGO_MIN_HEIGHT = 60.dp
+private const val HERO_LINES_WANTED = 3
+
+/**
+ * Height of the hero text under the logo: the facts, the badges and ratings, the description, and the time left or Scout's
+ * reason when there is one. A single line of text is 15 dp high, as its line height is trimmed at both ends.
+ */
+internal fun modernHeroTextUnderLogo(portrait: Boolean, lines: Int, reason: Boolean): Dp {
+    val gap = if (portrait) 8.dp * 0.92f else 8.dp
+    val line = if (portrait) 18.dp else 20.dp
+    val lastLine = if (portrait) 16.dp else 17.dp
+    val rows = 15.dp + 24.dp + line * (lines - 1) + lastLine + gap * 3
+    return if (reason) rows + 15.dp + gap else rows
+}
+
+/**
+ * Height kept for the logo. On a screen too short for three lines of description under it, the logo's slot gives up the
+ * difference, the same for every title so logos don't change size along a row.
+ */
+internal fun modernHeroLogoHeight(textMaxHeight: Dp, portrait: Boolean): Dp =
+    (textMaxHeight - modernHeroTextUnderLogo(portrait, HERO_LINES_WANTED, reason = true)).coerceIn(HERO_LOGO_MIN_HEIGHT, HERO_LOGO_HEIGHT)
+
 internal const val MODERN_CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 internal const val MODERN_UPCOMING_ROW_KEY = "upcoming_section"
 internal const val MODERN_LANDSCAPE_LOGO_SHADE_START = 0.58f
@@ -98,7 +136,9 @@ data class HeroPreview(
     /** Same idea for the logo URL. */
     val frozenLogoUrl: String? = null,
     /** Several shows' logos in a row, for a hero that stands for more than one title. */
-    val logos: StableList<String> = emptyList<String>().asStable()
+    val logos: StableList<String> = emptyList<String>().asStable(),
+    /** Whose score [imdbText] is, for the mark in front of it. */
+    val scoreSource: ScoreSource = ScoreSource.IMDB
 )
 
 @Immutable
@@ -398,7 +438,8 @@ internal fun buildContinueWatchingItem(
                 secondaryHighlightText = secondaryHighlightText,
                 imdbText = item.episodeImdbRating
                     ?.takeIf { !isSeries || detailImdbRatingsVisibility.showEpisodeRating(isWatched = item.progress.isCompleted()) }
-                    ?.let { String.format("%.1f", it) },
+                    ?.let { scoreText(it, item.scoreSource) },
+                scoreSource = item.scoreSource,
                 genres = item.genres.asStable(),
                 poster = item.progress.poster,
                 backdrop = item.progress.backdrop,
@@ -553,7 +594,8 @@ internal fun buildCatalogItem(
         runtimeText = formatHeroRuntime(item.runtime),
         secondaryHighlightText = item.scoutReason,
         imdbText = item.imdbRating
-            ?.let { String.format("%.1f", it) },
+            ?.let { scoreText(it, item.scoreSource) },
+        scoreSource = item.scoreSource,
         ageRatingText = item.ageRating,
         statusText = item.status,
         countryText = item.country,
@@ -573,7 +615,7 @@ internal fun buildCatalogItem(
     )
 
     return ModernCarouselItem(
-        key = "catalog_${row.key()}_${item.id}_${occurrence}",
+        key = row.stableItemKey(item, occurrence),
         title = item.name,
         subtitle = item.releaseInfo,
         imageUrl = if (useLandscapePosters) {

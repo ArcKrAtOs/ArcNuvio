@@ -32,8 +32,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -149,68 +149,72 @@ internal fun LayoutHomeContentSection(
             onToggle = { onEvent(LayoutSettingsEvent.SetCatalogAddonNameEnabled(!uiState.catalogAddonNameEnabled)) }
         )
     }
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_catalog_type),
-        subtitle = stringResource(R.string.layout_catalog_type_sub),
-        checked = uiState.catalogTypeSuffixEnabled,
-        onToggle = { onEvent(LayoutSettingsEvent.SetCatalogTypeSuffixEnabled(!uiState.catalogTypeSuffixEnabled)) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_hide_unreleased),
-        subtitle = stringResource(R.string.layout_hide_unreleased_sub),
-        checked = uiState.hideUnreleasedContent,
-        onToggle = { onEvent(LayoutSettingsEvent.SetHideUnreleasedContent(!uiState.hideUnreleasedContent)) }
-    )
-    WatchedTitlesRow(
-        selectedMode = uiState.watchedTitlesMode,
-        onModeSelected = { mode -> onEvent(LayoutSettingsEvent.SetWatchedTitlesMode(mode)) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_hide_plan_to_watch),
-        subtitle = stringResource(R.string.layout_hide_plan_to_watch_sub),
-        checked = uiState.hidePlanToWatch,
-        onToggle = { onEvent(LayoutSettingsEvent.SetHidePlanToWatch(!uiState.hidePlanToWatch)) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_hide_watching),
-        subtitle = stringResource(R.string.layout_hide_watching_sub),
-        checked = uiState.hideWatching,
-        onToggle = { onEvent(LayoutSettingsEvent.SetHideWatching(!uiState.hideWatching)) }
-    )
-    CalendarComingUpRowSetting()
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_overall_ratings),
-        subtitle = stringResource(
-            if (uiState.homeImdbRatingsVisibility.showRatings) {
-                R.string.layout_overall_ratings_sub_on
-            } else {
-                R.string.layout_overall_ratings_sub_off
-            }
-        ),
-        checked = uiState.homeImdbRatingsVisibility.showRatings,
-        onToggle = {
-            val visibility = if (uiState.homeImdbRatingsVisibility.showRatings) {
-                HomeImdbRatingsVisibility.HIDE_ALL
-            } else {
-                HomeImdbRatingsVisibility.SHOW_ALL
-            }
-            onEvent(LayoutSettingsEvent.SetHomeImdbRatingsVisibility(visibility))
-        }
-    )
-    // Grid only shows descriptions in the hero carousel, Classic also in expanded cards.
-    if (
-        uiState.selectedLayout == HomeLayout.MODERN ||
-        uiState.heroSectionEnabled ||
-        (uiState.selectedLayout == HomeLayout.CLASSIC && uiState.focusedPosterBackdropExpandEnabled)
-    ) {
+    SettingsFoldRow(SettingsFold.LEAVE_OFF_HOME, state = leftOffHomeLabel(uiState)) {
         SettingsToggleRow(
-            title = stringResource(R.string.layout_hero_description_auto_scroll),
-            subtitle = stringResource(R.string.layout_hero_description_auto_scroll_sub),
-            checked = uiState.heroDescriptionAutoScrollEnabled,
+            title = stringResource(R.string.layout_hide_unreleased),
+            subtitle = stringResource(R.string.layout_hide_unreleased_sub),
+            checked = uiState.hideUnreleasedContent,
+            onToggle = { onEvent(LayoutSettingsEvent.SetHideUnreleasedContent(!uiState.hideUnreleasedContent)) }
+        )
+        WatchedTitlesRow(
+            selectedMode = uiState.watchedTitlesMode,
+            onModeSelected = { mode -> onEvent(LayoutSettingsEvent.SetWatchedTitlesMode(mode)) }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_hide_plan_to_watch),
+            subtitle = stringResource(R.string.layout_hide_plan_to_watch_sub),
+            checked = uiState.hidePlanToWatch,
+            onToggle = { onEvent(LayoutSettingsEvent.SetHidePlanToWatch(!uiState.hidePlanToWatch)) }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_hide_watching),
+            subtitle = stringResource(R.string.layout_hide_watching_sub),
+            checked = uiState.hideWatching,
+            onToggle = { onEvent(LayoutSettingsEvent.SetHideWatching(!uiState.hideWatching)) }
+        )
+    }
+    CalendarComingUpRowSetting()
+    SettingsFoldRow(SettingsFold.MORE_HOME, changed = homeExtrasChanged(uiState)) {
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_catalog_type),
+            subtitle = stringResource(R.string.layout_catalog_type_sub),
+            checked = uiState.catalogTypeSuffixEnabled,
+            onToggle = { onEvent(LayoutSettingsEvent.SetCatalogTypeSuffixEnabled(!uiState.catalogTypeSuffixEnabled)) }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_overall_ratings),
+            subtitle = stringResource(
+                if (uiState.homeImdbRatingsVisibility.showRatings) {
+                    R.string.layout_overall_ratings_sub_on
+                } else {
+                    R.string.layout_overall_ratings_sub_off
+                }
+            ),
+            checked = uiState.homeImdbRatingsVisibility.showRatings,
             onToggle = {
-                onEvent(LayoutSettingsEvent.SetHeroDescriptionAutoScrollEnabled(!uiState.heroDescriptionAutoScrollEnabled))
+                val visibility = if (uiState.homeImdbRatingsVisibility.showRatings) {
+                    HomeImdbRatingsVisibility.HIDE_ALL
+                } else {
+                    HomeImdbRatingsVisibility.SHOW_ALL
+                }
+                onEvent(LayoutSettingsEvent.SetHomeImdbRatingsVisibility(visibility))
             }
         )
+        // Grid only shows descriptions in the hero carousel, Classic also in expanded cards.
+        if (
+            uiState.selectedLayout == HomeLayout.MODERN ||
+            uiState.heroSectionEnabled ||
+            (uiState.selectedLayout == HomeLayout.CLASSIC && uiState.focusedPosterBackdropExpandEnabled)
+        ) {
+            SettingsToggleRow(
+                title = stringResource(R.string.layout_hero_description_auto_scroll),
+                subtitle = stringResource(R.string.layout_hero_description_auto_scroll_sub),
+                checked = uiState.heroDescriptionAutoScrollEnabled,
+                onToggle = {
+                    onEvent(LayoutSettingsEvent.SetHeroDescriptionAutoScrollEnabled(!uiState.heroDescriptionAutoScrollEnabled))
+                }
+            )
+        }
     }
 }
 
@@ -276,7 +280,7 @@ private fun WatchedTitlesRow(
         SettingsPickerOption(
             WatchedTitlesMode.HIDE,
             stringResource(R.string.layout_watched_titles_hide),
-            stringResource(R.string.layout_watched_titles_hide_desc)
+            stringResource(R.string.layout_watched_titles_hide_desc_all)
         )
     )
 

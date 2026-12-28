@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -524,7 +524,7 @@ private fun SupportDialogButton(
             focusedContainerColor = if (v2) Color.Transparent else NuvioTheme.colors.Secondary,
             contentColor = if (quiet) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary,
             focusedContentColor = if (v2) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.OnSecondary,
-            disabledContainerColor = if (quiet) Color.Transparent else cardColor().copy(alpha = 0.5f),
+            disabledContainerColor = if (quiet || v2) Color.Transparent else cardColor().copy(alpha = 0.5f),
             disabledContentColor = NuvioTheme.colors.TextTertiary
         ),
         shape = ButtonDefaults.shape(shape),

@@ -13,6 +13,7 @@ import com.nuvio.tv.core.party.PartyFingerprint
 import com.nuvio.tv.core.party.PartyLinkPolicy
 import com.nuvio.tv.core.party.PartyMedia
 import com.nuvio.tv.core.party.PartyPlayer
+import com.nuvio.tv.core.party.PartyRole
 import com.nuvio.tv.core.party.PartyRuntime
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.ui.screens.party.rememberPartyRuntime
@@ -25,6 +26,17 @@ internal class PartyPlayerBridge(
     private val controller: PlayerRuntimeController,
     private val runtime: PartyRuntime,
 ) : PartyPlayer {
+
+    /** The player is being left for good. Nothing it does from now on is meant for the others. */
+    var left = false
+        private set
+    internal var onLeaving: () -> Unit = {}
+
+    fun leaves() {
+        if (left) return
+        left = true
+        onLeaving()
+    }
 
     /** True while the party, not the person at this device, has playback paused. */
     var partyPaused: Boolean = false
@@ -62,6 +74,11 @@ internal class PartyPlayerBridge(
 
     override fun play() {
         if (controller.exitState.pending) return
+        // With its HDMI gone this device sits out; the room plays on without it.
+        if (controller.pauseIntent.heldForOutput) {
+            controller.pausedFromOutside = true
+            return
+        }
         partyPaused = false
         controller.scrubHoldPaused = false
         controller.userPausedManually = false
@@ -107,6 +124,8 @@ internal class PartyPlayerBridge(
 
     /** True while this player is in a party: the room decides when it plays. */
     val inParty: Boolean get() = runtime.state.value.isActive
+
+    val hostsParty: Boolean get() = runtime.state.value.let { it.isActive && it.role == PartyRole.HOST }
 
     /** Called before the player handles an event. True means the party has dealt with it. */
     fun onPlayerEvent(event: PlayerEvent): Boolean {
@@ -208,9 +227,13 @@ internal fun PartyPlayerBinding(viewModel: PlayerViewModel) {
 
     DisposableEffect(bridge) {
         controller.partyBridge = bridge
-        onDispose {
+        val leaving = {
             runtime.session.detachPlayer(bridge)
             runtime.nuvio.detachPlayer(bridge)
+        }
+        bridge.onLeaving = leaving
+        onDispose {
+            leaving()
             controller.partyBridge = null
         }
     }
@@ -222,6 +245,7 @@ internal fun PartyPlayerBinding(viewModel: PlayerViewModel) {
         null
     }
     LaunchedEffect(playing, partyState.isActive) {
+        if (bridge.left) return@LaunchedEffect
         val media = if (playing != null) controller.partyMedia() else null
         if (media == null) {
             runtime.session.detachPlayer(bridge)

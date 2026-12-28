@@ -75,6 +75,8 @@ internal fun TrackingSettingsContent(
     weTrakrViewModel: WeTrakrTrackerViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null,
     standalone: Boolean = false,
+    after: (@Composable () -> Unit)? = null,
+    startAtAfter: Boolean = false,
     onBackPress: (() -> Unit)? = null
 ) {
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
@@ -141,14 +143,14 @@ internal fun TrackingSettingsContent(
     LaunchedEffect(
         activeProvider,
         dismissOnConnected,
-        traktState.mode,
+        traktState.isWorking,
         simklState.mode,
         mdbListState.isConnected,
         floppyState.isConnected,
         weTrakrState.isConnected
     ) {
         val connected = when (dismissOnConnected) {
-            TrackingProviderId.TRAKT -> traktState.mode == TraktConnectionMode.CONNECTED
+            TrackingProviderId.TRAKT -> traktState.isWorking
             TrackingProviderId.SIMKL -> simklState.mode == SimklConnectionMode.CONNECTED
             TrackingProviderId.MDBLIST -> mdbListState.isConnected
             TrackingProviderId.FLOPPY -> floppyState.isConnected
@@ -195,7 +197,7 @@ internal fun TrackingSettingsContent(
         when (provider) {
             TrackingProviderId.TRAKT -> {
                 if (traktState.mode == TraktConnectionMode.CONNECTED) {
-                    dismissOnConnected = null
+                    dismissOnConnected = provider.takeIf { traktState.needsNewSignIn }
                 } else {
                     dismissOnConnected = provider
                     if (traktState.mode == TraktConnectionMode.DISCONNECTED && !traktState.isLoading) {
@@ -243,6 +245,8 @@ internal fun TrackingSettingsContent(
 
     TrackingSettingsOverview(
         standalone = standalone,
+        after = after,
+        startAtAfter = startAtAfter,
         traktState = traktState,
         simklState = simklState,
         mdbListState = mdbListState,
@@ -323,7 +327,7 @@ internal fun TrackingSettingsContent(
                     disconnectProvider = TrackingProviderId.TRAKT
                 },
                 onDismiss = {
-                    if (traktState.mode != TraktConnectionMode.CONNECTED) {
+                    if (traktState.mode != TraktConnectionMode.CONNECTED || (traktState.needsNewSignIn && traktState.isLoading)) {
                         traktViewModel.onCancelDeviceFlow()
                     }
                     activeProvider = null
@@ -679,6 +683,9 @@ internal fun TrackingSettingsContent(
 @Composable
 internal fun TrackingSettingsOverview(
     standalone: Boolean = true,
+    after: (@Composable () -> Unit)? = null,
+    /** The highlight returns to one of the rows in [after], so the list starts there. */
+    startAtAfter: Boolean = false,
     traktState: TraktUiState,
     simklState: SimklSettingsUiState,
     mdbListState: MdbListTrackerUiState,
@@ -720,13 +727,16 @@ internal fun TrackingSettingsOverview(
     onRateAfterWatchingSeriesChange: (Boolean) -> Unit = {},
     onRateOnAllServicesChange: (Boolean) -> Unit = {}
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (startAtAfter) 2 else 0)
+    // Back on the menu, the page is entered at its first row again.
+    val returned = remember { startAtAfter }
+    LaunchedEffect(startAtAfter) { if (returned && !startAtAfter) listState.scrollToItem(0) }
     val traktPresentation = traktConnectionPresentation(traktState)
     val simklPresentation = simklConnectionPresentation(simklState)
     val mdbListPresentation = mdbListConnectionPresentation(mdbListState)
     val floppyPresentation = floppyConnectionPresentation(floppyState)
     val weTrakrPresentation = weTrakrConnectionPresentation(weTrakrState)
-    val traktConnected = traktState.mode == TraktConnectionMode.CONNECTED
+    val traktConnected = traktState.mode == TraktConnectionMode.CONNECTED || traktState.needsNewSignIn
     val traktProgressActive = trackingState.watchProgressSource == WatchProgressSource.TRAKT
 
     val content: @Composable () -> Unit = {
@@ -736,8 +746,8 @@ internal fun TrackingSettingsOverview(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             SettingsDetailHeader(
-                title = stringResource(R.string.settings_tracking_title),
-                subtitle = stringResource(R.string.settings_tracking_description)
+                title = stringResource(if (after != null) R.string.settings_menu_tracking else R.string.settings_tracking_title),
+                subtitle = stringResource(if (after != null) R.string.settings_menu_tracking_sub else R.string.settings_tracking_description)
             )
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(
@@ -890,6 +900,7 @@ internal fun TrackingSettingsOverview(
                             }
                         }
                     }
+                    if (after != null) item(key = "tracking_after") { SettingsGroupCard(modifier = Modifier.fillMaxWidth()) { after() } }
                     if (traktConnected) {
                         item(key = "tracking_trakt_features") {
                             SettingsGroupCard(
@@ -1023,6 +1034,11 @@ private fun traktConnectionPresentation(state: TraktUiState): TrackingConnection
             subtitle = stringResource(R.string.tracking_connecting_provider, stringResource(R.string.trakt_name)),
             value = stringResource(R.string.tracking_status_connecting),
             color = NuvioTheme.colors.Info
+        )
+        state.mode == TraktConnectionMode.CONNECTED && state.needsNewSignIn -> TrackingConnectionPresentation(
+            subtitle = stringResource(R.string.trakt_needs_new_sign_in),
+            value = stringResource(R.string.trakt_sign_in_again),
+            color = NuvioTheme.colors.Warning
         )
         state.mode == TraktConnectionMode.CONNECTED -> TrackingConnectionPresentation(
             subtitle = stringResource(

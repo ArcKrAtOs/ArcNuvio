@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.profile
 
+import com.nuvio.tv.ui.components.dialogButtons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -142,7 +143,7 @@ internal fun ProfileSettingsSourceDialog(
             style = MaterialTheme.typography.bodySmall
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogButtons().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(
                 NuvioTheme.components.dialog.actionSpacing
             )
@@ -267,7 +268,7 @@ internal fun CopyProfileSettingsDialog(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogButtons().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(
                 NuvioTheme.components.dialog.actionSpacing
             )
@@ -335,12 +336,13 @@ private fun SourceProfileButton(
     }
     if (arcLook() != ArcLook.STANDARD) {
         var focused by remember { mutableStateOf(false) }
+        val card = NuvioTheme.colors.BackgroundCard
         Button(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
-                .originalLookTab(focused, selected, CircleShape, NuvioTheme.colors.BackgroundCard),
+                .originalLookTab(focused && enabled, selected, CircleShape) { card },
             shape = ButtonDefaults.shape(CircleShape),
             colors = ButtonDefaults.colors(
                 containerColor = Color.Transparent,

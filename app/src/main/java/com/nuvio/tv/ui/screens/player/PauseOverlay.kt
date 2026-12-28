@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.v2.components.GlassRole
 import com.nuvio.tv.ui.v2.components.arcControl
+import com.nuvio.tv.ui.v2.components.nuvioGlass
+import com.nuvio.tv.ui.v2.components.readablePlayerControls
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -59,8 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -125,6 +128,7 @@ fun PauseOverlay(
             top = 40.dp,
             bottom = 48.dp
         ),
+        textOnShade = true,
         topEndContent = {
             if (showClock) {
                 PauseOverlayClock(
@@ -577,13 +581,15 @@ private fun CastChip(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     val context = LocalContext.current
+    val dense = readablePlayerControls()
     // Nuvio Original's Standard Look keeps its own light chip, which grows with the card; the other looks draw their control.
     val own = com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current == null && com.nuvio.tv.ui.v2.components.arcLook() == com.nuvio.tv.ui.v2.components.ArcLook.STANDARD
     Card(
         onClick = onClick,
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .then(if (own) Modifier else Modifier.arcControl(focused, shape, Color.Transparent)),
+            .then(if (own) Modifier else if (dense) Modifier.nuvioGlass(GlassRole.CONTROL, focused, shape, overFilm = true)
+                else Modifier.arcControl(focused, shape, Color.Transparent)),
         colors = if (own) {
             CardDefaults.colors(
                 containerColor = Color.White.copy(alpha = 0.08f),

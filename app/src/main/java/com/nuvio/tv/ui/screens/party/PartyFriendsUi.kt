@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.party
 
+import com.nuvio.tv.ui.components.dialogButtons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
@@ -42,9 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
+import com.nuvio.tv.ui.light.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
+import com.nuvio.tv.ui.light.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.party.PartyAvatars
@@ -339,7 +340,7 @@ internal fun PartyAllFriends(
             title = stringResource(R.string.party_friend_remove_title, friend.name),
             subtitle = stringResource(R.string.party_friend_remove_body),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            Row(modifier = Modifier.dialogButtons(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                 DialogButton(
                     text = stringResource(R.string.party_friend_remove),
                     onClick = {

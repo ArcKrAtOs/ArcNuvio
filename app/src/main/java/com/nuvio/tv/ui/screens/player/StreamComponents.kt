@@ -43,8 +43,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.core.streams.StreamBadgePlacement
 import com.nuvio.tv.domain.model.Stream
@@ -67,10 +67,13 @@ import com.nuvio.tv.domain.model.DebridStreamAudioTag
 import com.nuvio.tv.domain.model.DebridStreamAudioChannel
 import com.nuvio.tv.domain.model.DebridStreamEncode
 import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
+import com.nuvio.tv.core.debrid.StreamTextSizeParser
+import com.nuvio.tv.ui.components.fileSizeBadgeNumber
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
+import com.nuvio.tv.ui.v2.components.playerPanelGrey
 import kotlinx.coroutines.launch as coroutineLaunch
 import com.nuvio.tv.ui.components.RefreshFilterChip
 import com.nuvio.tv.R
@@ -113,12 +116,12 @@ internal fun StreamItem(
             fallbackTitle = fallbackTitle
         )
     }
-    val sizeLabel = if (showFileSizeBadges) remember(facts.size) {
-        facts.size?.let { bytes ->
-            if (bytes >= 1_073_741_824L) "%.1f GB".format(bytes / 1_073_741_824.0)
-            else "%.0f MB".format(bytes / 1_048_576.0)
-        }
+    val size = if (showFileSizeBadges) remember(stream, facts.size) {
+        facts.size?.let { fileSizeBadgeNumber(it, StreamTextSizeParser.writesDecimalSize(stream, it)) }
     } else null
+    val sizeLabel = size?.let { (number, inGb) ->
+        stringResource(if (inGb) R.string.unit_size_gb else R.string.unit_size_mb, number)
+    }
     val badgesShown = remember(stream.badges, showBadges) {
         streamRowShowsBadges(showBadges, stream.badges, BuiltInUsenet.available)
     }
@@ -189,8 +192,8 @@ internal fun streamRowBadgePosition(
 
 /**
  * The badge row of a player source row, or the space it will take while badges are still being
- * matched. On a focused row in the Original look the row turns white, so the strip gets the
- * card colour behind it, as the badges have on the Sources page.
+ * matched. On a focused row in the Original look the row turns white, so the badges get a dark
+ * ground, no wider than they are: many imported ones are white with nothing behind.
  */
 @Composable
 private fun StreamRowBadgeStrip(
@@ -201,17 +204,17 @@ private fun StreamRowBadgeStrip(
 ) {
     val backed = focused && badges != null && LocalV2Appearance.current == null
     val shape = RoundedCornerShape(NuvioTheme.radii.sm)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (backed) Modifier.background(com.nuvio.tv.ui.v2.components.arcControlFocusFill(NuvioTheme.colors.BackgroundElevated), shape) else Modifier)
-            .padding(horizontal = NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.xxs),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        if (badges == null) {
-            Spacer(modifier = Modifier.height(BADGE_STRIP_CHIP_HEIGHT))
-        } else {
-            StreamBadgeChips(badges = badges, animate = animate, focused = focused)
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        Box(
+            modifier = Modifier
+                .then(if (backed) Modifier.background(NuvioTheme.colors.Background, shape) else Modifier)
+                .padding(NuvioTheme.spacing.xxs)
+        ) {
+            if (badges == null) {
+                Spacer(modifier = Modifier.height(BADGE_STRIP_CHIP_HEIGHT))
+            } else {
+                StreamBadgeChips(badges = badges, animate = animate, focused = focused, fillWidth = false)
+            }
         }
     }
 }
@@ -537,6 +540,7 @@ internal fun AddonFilterChips(
                 onClick = button.onClick,
                 modifier = Modifier
                     .focusRequester(buttonRequesters[i])
+                    .then(button.focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
                     .onFocusChanged {
                         if (it.isFocused) {
                             focusedButton = i
@@ -599,7 +603,9 @@ internal data class TabRowButton(
     val label: String,
     val active: Boolean,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
+    /** For a page that gives this button the focus itself. */
+    val focusRequester: FocusRequester? = null
 )
 
 @Composable
@@ -608,7 +614,7 @@ private fun StreamRowReason(text: String, focused: Boolean) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = com.nuvio.tv.ui.components.LocalPanelRowSubtitleColor.current
-            .takeOrElse { NuvioTheme.extendedColors.textSecondary },
+            .takeOrElse { playerPanelGrey(NuvioTheme.extendedColors.textSecondary) },
         maxLines = if (focused) 3 else 1,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = NuvioTheme.spacing.xxs)

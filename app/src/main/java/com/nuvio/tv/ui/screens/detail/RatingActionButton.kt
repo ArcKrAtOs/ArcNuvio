@@ -42,12 +42,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
+import com.nuvio.tv.ui.light.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
+import com.nuvio.tv.ui.light.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioMotion
@@ -85,10 +85,10 @@ internal fun RatingActionButton(
             Icon(
                 imageVector = if (rated) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                 contentDescription = null,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(DETAIL_PILL_ICON)
             )
             androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-            Text(pillLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(pillLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
         return
     }

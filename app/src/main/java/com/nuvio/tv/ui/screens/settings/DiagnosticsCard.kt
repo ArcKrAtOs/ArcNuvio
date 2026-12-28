@@ -4,6 +4,7 @@ package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.v2.components.arcSurfaceColor
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.smallText
 import com.nuvio.tv.ui.util.keepLtr
 
 import androidx.compose.foundation.BorderStroke
@@ -33,8 +34,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -360,7 +361,7 @@ private fun SectionHeader(label: String, subtitle: String? = null) {
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = NuvioTheme.colors.TextSecondary,
-            fontSize = 11.sp
+            fontSize = smallText(11.sp)
         )
     }
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))

@@ -5,6 +5,13 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.domain.model.ScoreSource
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.State
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+import com.nuvio.tv.ui.light.movingWidth
+import com.nuvio.tv.ui.light.movingHeight
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.RawRes
@@ -72,11 +79,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
+import com.nuvio.tv.ui.light.IconButton
+import com.nuvio.tv.ui.light.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -87,7 +94,6 @@ import coil3.request.crossfade
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.domain.model.ContentType
-import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
 import com.nuvio.tv.ui.components.PlayManualOverrideDialog
 import com.nuvio.tv.ui.components.SynopsisDescription
@@ -148,17 +154,17 @@ fun PostPlayRecommendationOverlay(
     var showSynopsisOverlay by remember(recommendation.id) { mutableStateOf(false) }
     var backLongPressed by remember { mutableStateOf(false) }
     var pendingNavigationFocusDirection by remember { mutableIntStateOf(0) }
-    val logoHeight by animateDpAsState(
+    val logoHeight = animateDpAsState(
         targetValue = if (state.isTrailerPlaying) 60.dp else 92.dp,
         animationSpec = tween(600),
         label = "postPlayRecommendationLogoHeight"
     )
-    val logoMaxWidth by animateFloatAsState(
+    val logoMaxWidth = animateFloatAsState(
         targetValue = if (state.isTrailerPlaying) 0.48f else 0.76f,
         animationSpec = tween(600),
         label = "postPlayRecommendationLogoWidth"
     )
-    val actionTopSpacing by animateDpAsState(
+    val actionTopSpacing = animateDpAsState(
         targetValue = if (state.isTrailerPlaying) NuvioTheme.spacing.md else NuvioTheme.spacing.xl,
         animationSpec = tween(600),
         label = "postPlayRecommendationActionSpacing"
@@ -324,7 +330,7 @@ fun PostPlayRecommendationOverlay(
                     mdbListRatingOrder = mdbListRatingOrder
                 )
 
-                Spacer(modifier = Modifier.height(actionTopSpacing))
+                Spacer(modifier = Modifier.movingHeight { actionTopSpacing.value })
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val buttonSpacing = NuvioTheme.spacing.md
@@ -345,7 +351,7 @@ fun PostPlayRecommendationOverlay(
                         (maxWidth - buttonSpacing) / 2,
                         availableActionWidth / actionButtonCount
                     )
-                    val buttonWidth by animateDpAsState(
+                    val buttonWidth = animateDpAsState(
                         targetValue = targetButtonWidth,
                         animationSpec = NuvioMotion.mediumTween(),
                         label = "postPlayRecommendationButtonWidth"
@@ -371,7 +377,7 @@ fun PostPlayRecommendationOverlay(
                             },
                             focusRequester = playFocusRequester,
                             modifier = Modifier
-                                .width(buttonWidth)
+                                .movingWidth { buttonWidth.value }
                                 .focusProperties {
                                     if (!state.isTrailerPlaying) {
                                         when {
@@ -402,7 +408,7 @@ fun PostPlayRecommendationOverlay(
                                     onClick = onPlayTrailer,
                                     focusRequester = trailerFocusRequester,
                                     modifier = Modifier
-                                        .width(buttonWidth)
+                                        .movingWidth { buttonWidth.value }
                                         .focusProperties {
                                             when {
                                                 descriptionTruncated -> up = descriptionFocusRequester
@@ -487,8 +493,8 @@ private fun PostPlayRecommendationSummary(
     recommendation: PostPlayRecommendation,
     currentTitle: String,
     isTrailerPlaying: Boolean,
-    logoHeight: Dp,
-    logoMaxWidth: Float,
+    logoHeight: State<Dp>,
+    logoMaxWidth: State<Float>,
     descriptionFocusRequester: FocusRequester,
     playerWindowFocusRequester: FocusRequester,
     playFocusRequester: FocusRequester,
@@ -556,9 +562,12 @@ private fun PostPlayRecommendationSummary(
                     onError = { logoLoadFailed = true },
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .fillMaxWidth(logoMaxWidth)
-                        .heightIn(max = logoHeight)
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val wide = (constraints.maxWidth * logoMaxWidth.value).roundToInt()
+                        val high = logoHeight.value.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+                        val logo = measurable.measure(Constraints(wide, wide, constraints.minHeight, high))
+                        layout(logo.width, logo.height) { logo.place(0, 0) }
+                    }
                 )
             } else {
                 AnimatedContent(
@@ -596,10 +605,11 @@ private fun PostPlayRecommendationSummary(
                 label = "postPlayRecommendationDetails"
             ) { displayedRecommendation ->
                 val metadata = displayedRecommendation.metadataLine(context)
-                val imdbRating = displayedRecommendation.rating
-                    ?.takeIf { displayedRecommendation.showStandardRatings && it > 0f }
                 val tmdbRating = displayedRecommendation.tmdbRating
                     ?.takeIf { displayedRecommendation.showStandardRatings && it > 0f }
+                val imdbRating = displayedRecommendation.rating
+                    ?.takeIf { displayedRecommendation.showStandardRatings && it > 0f }
+                    ?.takeUnless { displayedRecommendation.scoreSource == ScoreSource.TMDB && tmdbRating != null }
 
                 Column {
                     if (metadata.isNotBlank() || imdbRating != null || tmdbRating != null) {
@@ -628,6 +638,7 @@ private fun PostPlayRecommendationSummary(
                             if (imdbRating != null || tmdbRating != null) {
                                 StandardRatingsRow(
                                     imdbRating = imdbRating,
+                                    source = displayedRecommendation.scoreSource,
                                     tmdbRating = tmdbRating
                                 )
                             }
@@ -667,6 +678,7 @@ private fun PostPlayRecommendationSummary(
 @Composable
 private fun StandardRatingsRow(
     imdbRating: Float?,
+    source: ScoreSource,
     tmdbRating: Float?
 ) {
     Row(
@@ -674,13 +686,14 @@ private fun StandardRatingsRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         imdbRating?.let { rating ->
-            ImdbRatingSourceLabel(
+            com.nuvio.tv.ui.components.ScoreSourceLabel(
+                source = source,
                 logoModifier = Modifier.size(30.dp),
                 textStyle = MaterialTheme.typography.labelLarge,
                 textColor = NuvioTheme.extendedColors.textSecondary
             )
             Text(
-                text = String.format(Locale.US, "%.1f", rating),
+                text = com.nuvio.tv.domain.model.scoreText(rating, source),
                 style = MaterialTheme.typography.labelLarge,
                 color = NuvioTheme.extendedColors.textSecondary
             )

@@ -11,6 +11,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.LocalHomeCatalogSettingsState
+import com.nuvio.tv.core.sync.SyncCatalogItem
 import com.nuvio.tv.core.sync.SyncHomeCatalogPayload
 import com.nuvio.tv.core.sync.buildHomeCatalogSyncPayload
 import com.nuvio.tv.core.sync.homeCatalogKey
@@ -147,6 +148,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val detailImdbRatingsVisibilityKey = stringPreferencesKey("detail_imdb_ratings_visibility")
     private val useEpisodeThumbnailsInCwKey = booleanPreferencesKey("use_episode_thumbnails_in_cw")
     private val continueWatchingEnabledKey = booleanPreferencesKey("continue_watching_enabled")
+    private val tvHomeRowKey = booleanPreferencesKey("continue_watching_on_tv_home")
     private val continueWatchingCardStyleKey = stringPreferencesKey("continue_watching_card_style")
     private val showUnairedNextUpKey = booleanPreferencesKey("show_unaired_next_up")
     private val showLibraryBadgeKey = booleanPreferencesKey("show_library_badge")
@@ -482,6 +484,9 @@ class LayoutPreferenceDataStore @Inject constructor(
     val nextUpFromFurthestEpisode: StateFlow<Boolean> = profileFlow { prefs ->
         prefs[nextUpFromFurthestEpisodeKey] ?: true
     }.stateIn(scope, SharingStarted.Eagerly, true)
+
+    /** Null until the viewer chooses: the PIN decides then. */
+    fun tvHomeRowChoice(profileId: Int): Flow<Boolean?> = profileData(profileId).map { it[tvHomeRowKey] }
 
     val blurContinueWatchingNextUp: Flow<Boolean> = profileFlow { prefs ->
         prefs[blurContinueWatchingNextUpKey] ?: false
@@ -1013,6 +1018,10 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
+    suspend fun setTvHomeRow(shown: Boolean) {
+        store().edit { prefs -> prefs[tvHomeRowKey] = shown }
+    }
+
     suspend fun setBlurContinueWatchingNextUp(enabled: Boolean) {
         store().edit { prefs ->
             prefs[blurContinueWatchingNextUpKey] = enabled
@@ -1121,12 +1130,14 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     internal suspend fun exportCatalogSettingsToSyncPayload(
         addons: List<Addon>,
-        collections: List<Collection>
+        collections: List<Collection>,
+        absentRows: List<SyncCatalogItem> = emptyList()
     ): SyncHomeCatalogPayload {
         return buildHomeCatalogSyncPayload(
             addons = addons,
             collections = collections,
-            localState = getHomeCatalogSettingsState()
+            localState = getHomeCatalogSettingsState(),
+            absentRows = absentRows
         )
     }
 

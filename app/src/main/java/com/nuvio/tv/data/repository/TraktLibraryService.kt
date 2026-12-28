@@ -89,7 +89,6 @@ class TraktLibraryService @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     @Volatile
     private var lastRefreshMs: Long = 0L
-    @Volatile private var writeSequence = 0L
     @Volatile
     private var loadedProfileId: Int? = null
     @Volatile
@@ -510,11 +509,11 @@ class TraktLibraryService @Inject constructor(
 
     private suspend fun ensureAvailable() {
         ensureLoaded()
-        if (snapshotState.value.updatedAtMs > 0L) ensureFreshAsync() else ensureFresh()
+        if (hasLoadedLists()) ensureFreshAsync() else ensureFresh()
     }
 
     private fun isRecentlyRefreshed(): Boolean =
-        System.currentTimeMillis() - lastRefreshMs <= cacheTtlMs && snapshotState.value.updatedAtMs > 0L
+        System.currentTimeMillis() - lastRefreshMs <= cacheTtlMs && hasLoadedLists()
 
     private suspend fun refresh(mode: RefreshMode): Boolean {
         ensureLoaded()

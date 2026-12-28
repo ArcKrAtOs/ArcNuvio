@@ -4,11 +4,11 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.State
 import com.nuvio.tv.ui.v2.components.SurfaceKind
 import com.nuvio.tv.ui.v2.components.arcSurface
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.nuvio.tv.ui.v2.components.LocalGlassVideoSmoke
@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -73,6 +74,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -129,8 +131,8 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -648,6 +650,7 @@ fun MetaDetailsScreen(
 ) {
     com.nuvio.tv.core.performance.DetailEntryTrace.mark("screen_composition", once = true)
     val playbackAvailability = LocalPlaybackAvailability.current
+    val playbackUnavailable = com.nuvio.tv.ui.components.LocalPlaybackUnavailable.current
     val uiState by remember(viewModel) { viewModel.uiState.map { it.entryState() }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.entryState())
     val commentState = remember(viewModel) { viewModel.uiState.map { it.commentState() }.distinctUntilChanged() }
@@ -661,7 +664,9 @@ fun MetaDetailsScreen(
     val parentalGuidePendingState = remember(viewModel) { viewModel.uiState.map { it.parentalGuidePending }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.parentalGuidePending)
     val secondaryReady by viewModel.secondaryReady.collectAsStateWithLifecycle()
-    var scrolledPastHero by remember(viewModel) { mutableStateOf(false) }
+    // Opening on an episode, the page lands below its hero: the picture dims from the start, not once the row is there.
+    val opensOnEpisode = entryEpisodeFocus != null || returnFocusEpisode != null
+    var scrolledPastHero by remember(viewModel) { mutableStateOf(opensOnEpisode) }
     var isBackgroundTrailerRendered by remember(
         viewModel, uiState.isTrailerPlaying || uiState.isBackgroundTrailerPlaying, uiState.trailerUrl
     ) { mutableStateOf(false) }
@@ -730,7 +735,6 @@ fun MetaDetailsScreen(
     val childOverlayVisible = LocalDetailChildOverlayVisible.current
     val focusManager = LocalFocusManager.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var heroActionsFocused by remember { mutableStateOf(false) }
     BackHandler(enabled = !childOverlayVisible) {
         if (selectedComment != null) {
             commentOverlayDirection = 0
@@ -796,6 +800,7 @@ fun MetaDetailsScreen(
         }
     }
 
+    val releaseViewModel: TitleReleaseViewModel = hiltViewModel()
     val ratingViewModel: RatingViewModel = hiltViewModel()
     val ratingContext = LocalContext.current
     LaunchedEffect(ratingViewModel) {
@@ -976,11 +981,10 @@ fun MetaDetailsScreen(
                 val native = keyEvent.nativeKeyEvent
                 val overlayOpen = childOverlayVisible || selectedComment != null ||
                     uiState.isSharedTrailerOverlayVisible || trailerOwnsKeys
-                if (!isDetailEdgeBackPress(native.action, native.keyCode, native.repeatCount, isRtl, overlayOpen)) {
+                if (!isDetailEdgePress(native.action, native.keyCode, native.repeatCount, isRtl, overlayOpen)) {
                     return@onKeyEvent false
                 }
-                val moved = focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)
-                if (detailEdgePressGoesBack(moved, heroActionsFocused)) onBackPress()
+                focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)
                 true
             }
     ) {
@@ -1005,6 +1009,7 @@ fun MetaDetailsScreen(
             ),
             contentAlpha = { if (suppressInitialPlayOnLoadContent) 0f else playOnLoadReturnContentAlpha },
             scrolledPastHero = scrolledPastHero,
+            fromHomePicture = entryEpisodeFocus != null,
             onLoaded = { settledBackdropUrl = it },
             onFailed = onBackdropFailed
         )
@@ -1014,13 +1019,35 @@ fun MetaDetailsScreen(
                 alpha = { if (suppressInitialPlayOnLoadContent) 0f else playOnLoadReturnContentAlpha }
             )
         }
+        val heroOpening = remember(viewModel) { HeroOpening() }
+        val openingTitle = uiState.opening.takeUnless { opensOnEpisode || playOnLoad || queuedPlayPress }
         when {
             uiState.isLoading -> {
+                if (!handoffShown && !queuedPlayPress && detailBackdrop.url != null && !scrolledPastHero &&
+                    entryEpisodeFocus == null && returnFocusEpisode == null
+                ) {
+                    LoadingHeroShade(artFold)
+                }
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl)
                 } else if (queuedPlayPress) {
                     PlaybackHandoffBackdrop(backdropUrl = detailBackdrop.url ?: heroBackdropUrl)
                     LoadingIndicator(modifier = Modifier.fillMaxSize())
+                } else if (openingTitle != null) {
+                    val ratings = ratingState.value
+                    OpeningHero(
+                        title = openingTitle,
+                        state = uiState,
+                        showImdbRating = uiState.overallRatingsVisibility.showStandardDetailRatings(ratings.active),
+                        ratingsExpected = ratings.expected,
+                        openedWithId = viewModel.navigationItemId,
+                        logoUrl = heroLogoUrl,
+                        textHeld = openingTitle.description.isNullOrBlank(),
+                        heightText = viewModel.heightDescription,
+                        sourceSignal = remember(heroSourceSignal) { { heroSourceSignal.value } },
+                        opening = heroOpening,
+                        onPlay = queuePlayPress
+                    )
                 } else if (heroBackdropUrl.isNullOrBlank() || heroLogoUrl.isNullOrBlank()) {
                     var showLoadingSkeleton by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
@@ -1041,12 +1068,15 @@ fun MetaDetailsScreen(
                             MetaDetailsSkeleton(
                                 backdropAware = detailBackdrop.url != null,
                                 sourceLineEnabled = uiState.heroSourceRow != HeroSourceRow.OFF,
-                                ratingsExpected = uiState.heroRatingsExpected
+                                ratingsExpected = uiState.heroRatingsExpected,
+                                description = viewModel.homeDescription ?: viewModel.heightDescription,
+                                textHeld = viewModel.homeDescription == null,
+                                opening = heroOpening
                             )
                         }
                     }
                 }
-                if (!playOnLoad) {
+                if (!playOnLoad && openingTitle == null) {
                     LoadingPlayKeyCatcher(onPlay = queuePlayPress)
                 }
             }
@@ -1068,7 +1098,7 @@ fun MetaDetailsScreen(
                 }
                 val playEpisode: (Video) -> Unit = playEpisode@{ video ->
                     if (!playbackAvailability.canStream(meta.apiType, video.id, meta.id, video)) {
-                        com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        playbackUnavailable()
                         return@playEpisode
                     }
                     onPlaybackRequested()
@@ -1091,7 +1121,7 @@ fun MetaDetailsScreen(
                 }
                 val playEpisodeManually: (Video) -> Unit = playEpisodeManually@{ video ->
                     if (!playbackAvailability.canStream(meta.apiType, video.id, meta.id, video)) {
-                        com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        playbackUnavailable()
                         return@playEpisodeManually
                     }
                     onPlaybackRequested()
@@ -1114,7 +1144,7 @@ fun MetaDetailsScreen(
                 }
                 val playTitle: (String) -> Unit = playTitle@{ videoId ->
                     if (!playbackAvailability.canStream(meta.apiType, videoId, meta.id)) {
-                        com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        playbackUnavailable()
                         return@playTitle
                     }
                     onPlaybackRequested()
@@ -1137,7 +1167,7 @@ fun MetaDetailsScreen(
                 }
                 val playTitleManually: (String) -> Unit = playTitleManually@{ videoId ->
                     if (!playbackAvailability.canStream(meta.apiType, videoId, meta.id)) {
-                        com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        playbackUnavailable()
                         return@playTitleManually
                     }
                     onPlaybackRequested()
@@ -1189,7 +1219,7 @@ fun MetaDetailsScreen(
                     }
                     if (!playbackAvailability.canStream(meta.apiType, playOnLoadVideo?.id ?: meta.id, meta.id, playOnLoadVideo)) {
                         playOnLoadReturnObserved.value = true
-                        com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        playbackUnavailable()
                         return@LaunchedEffect
                     }
                     playOnLoadHandoffDispatched.value = true
@@ -1240,7 +1270,6 @@ fun MetaDetailsScreen(
                     artFold = artFold,
                     onScrollPastHero = { scrolledPastHero = it },
                     onHeroDrawn = { drawnHeroToken = uiState.heroPresentationToken },
-                    onHeroActionsFocusChanged = { heroActionsFocused = it },
                     secondaryContentReady = secondaryReady,
                     onSecondaryContentRequested = viewModel::onSecondaryContentRequested,
                     commentState = commentState,
@@ -1283,7 +1312,9 @@ fun MetaDetailsScreen(
                     episodeOptionsOverlayStyle = uiState.episodeOptionsOverlayStyle,
                     episodeSynopsisUnderRow = uiState.episodeSynopsisUnderRow,
                     detailButtonLabels = uiState.detailButtonLabels,
+                    releaseViewModel = releaseViewModel,
                     heroTextHeld = uiState.heroTextHeld,
+                    heroOpening = heroOpening,
                     showFullReleaseDate = uiState.showFullReleaseDate,
                     overallRatingsVisibility = uiState.overallRatingsVisibility,
                     detailImdbRatingsVisibility = uiState.detailImdbRatingsVisibility,
@@ -1313,7 +1344,7 @@ fun MetaDetailsScreen(
                     onPlayManuallyClick = playTitleManually,
                     onEpisodeStartFromBeginningClick = onEpisodeStartFromBeginningClick@{ video ->
                         if (!playbackAvailability.canStream(meta.apiType, video.id, meta.id, video)) {
-                            com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                            playbackUnavailable()
                             return@onEpisodeStartFromBeginningClick
                         }
                         onPlaybackRequested()
@@ -1336,7 +1367,7 @@ fun MetaDetailsScreen(
                     },
                     onPlayStartFromBeginningClick = onPlayStartFromBeginningClick@{ videoId ->
                         if (!playbackAvailability.canStream(meta.apiType, videoId, meta.id)) {
-                            com.nuvio.tv.ui.components.ArcNotice.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                            playbackUnavailable()
                             return@onPlayStartFromBeginningClick
                         }
                         onPlaybackRequested()
@@ -1612,7 +1643,6 @@ private fun MetaDetailsContent(
     artFold: com.nuvio.tv.ui.v2.appearance.DetailArtFold? = null,
     onScrollPastHero: (Boolean) -> Unit,
     onHeroDrawn: () -> Unit,
-    onHeroActionsFocusChanged: (Boolean) -> Unit,
     secondaryContentReady: Boolean,
     onSecondaryContentRequested: () -> Unit,
     commentState: State<DetailCommentState>,
@@ -1651,7 +1681,9 @@ private fun MetaDetailsContent(
     episodeOptionsOverlayStyle: EpisodeOptionsOverlayStyle,
     episodeSynopsisUnderRow: Boolean,
     detailButtonLabels: DetailButtonLabels,
+    releaseViewModel: TitleReleaseViewModel? = null,
     heroTextHeld: Boolean = false,
+    heroOpening: HeroOpening = remember { HeroOpening() },
     showFullReleaseDate: Boolean,
     overallRatingsVisibility: HomeImdbRatingsVisibility,
     detailImdbRatingsVisibility: DetailImdbRatingsVisibility,
@@ -1762,8 +1794,13 @@ private fun MetaDetailsContent(
         )
     }
     val isPlayEnabled = playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
+    // With no source at all Play stays open: pressing it says so and where to add one.
+    val playAnswers = isPlayEnabled || playbackAvailability.hasNoSource
     val canPlayEpisode = remember(playbackAvailability, meta.apiType, meta.id) {
         { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
+    }
+    val episodePlayAnswers = remember(canPlayEpisode) {
+        { video: Video -> playbackAvailability.hasNoSource || canPlayEpisode(video) }
     }
     val nestedPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
     val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 2.5f, behindFraction = 1f) }
@@ -1804,7 +1841,7 @@ private fun MetaDetailsContent(
     val heroPlayButtonFocusRequester = remember { FocusRequester() }
     var synopsisTruncated by remember(meta.id, meta.description) { mutableStateOf(false) }
     var heroButtonsFocused by remember { mutableStateOf(false) }
-    val heroPlayFocusRequester = if (synopsisTruncated || !(shufflePoolEmpty || isPlayEnabled)) null else heroPlayButtonFocusRequester
+    val heroPlayFocusRequester = if (synopsisTruncated || !(shufflePoolEmpty || playAnswers)) null else heroPlayButtonFocusRequester
     val randomEpisodeFocusRequester = remember { FocusRequester() }
     val castTabFocusRequester = remember { FocusRequester() }
     val moreLikeTabFocusRequester = remember { FocusRequester() }
@@ -2464,8 +2501,8 @@ private fun MetaDetailsContent(
         )
     }
 
-    // Track if scrolled past hero (first item)
-    val isScrolledPastHero by remember {
+    // Past the first item. Passed on as a state: read here, it would rebuild the whole page on the way down and up.
+    val pastHero = remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 ||
             (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 200)
@@ -2478,7 +2515,9 @@ private fun MetaDetailsContent(
         label = "belowHeroFade"
     )
 
-    LaunchedEffect(isScrolledPastHero) { onScrollPastHero(isScrolledPastHero) }
+    val currentOnScrollPastHero by rememberUpdatedState(onScrollPastHero)
+    val heldForEpisodeRow = rememberUpdatedState(entryContentHidden)
+    LaunchedEffect(pastHero) { snapshotFlow { pastHero.value || heldForEpisodeRow.value }.collect { currentOnScrollPastHero(it) } }
     val people = if (secondaryReady) peopleState.value else DetailPeopleState(emptyList(), emptyList(), emptyList(), emptyList())
     val parentalGuide = if (secondaryReady) parentalGuideState.value else emptyList()
     val parentalGuidePending = secondaryReady && parentalGuidePendingState.value
@@ -2904,42 +2943,45 @@ private fun MetaDetailsContent(
     val heroDownHasMoreBelow = shouldShowCommentsSection || people.companies.isNotEmpty() || people.networks.isNotEmpty()
     val heroDownHasDestination = heroDownTarget != null || heroDownHasMoreBelow
     val currentHeroDownTarget by rememberUpdatedState(heroDownTarget)
-    LaunchedEffect(pendingDown, secondaryReady, heroDownHasDestination) {
-        val waitStart = SystemClock.uptimeMillis()
-        fun decide() = heroDownMove(
-            pending = pendingDown,
-            secondaryReady = secondaryReady,
-            hasDestination = heroDownHasDestination,
-            fastScrolling = detailFastScrolling,
-            moving = tapScroll.heroDownMoving,
-            waitedMs = SystemClock.uptimeMillis() - waitStart
-        )
-        var move = decide()
-        if (move == HeroDownMove.WAIT && secondaryReady && !heroDownHasDestination) {
-            delay(HERO_DOWN_DESTINATION_WAIT_MS)
-            move = decide()
-        }
-        when (move) {
-            HeroDownMove.NONE, HeroDownMove.WAIT -> Unit
-            HeroDownMove.DROP -> pendingDown = false
-            HeroDownMove.MOVE -> {
-                pendingDown = false
-                tapScroll.heroDownMoving = true
-                // Focus alone moves the page, so the bring-into-view spec is the only scroll.
-                coroutineScope.launch {
-                    try {
-                        withFrameNanos { }
-                        val target = currentHeroDownTarget
-                        val rowBelowShown = listState.layoutInfo.visibleItemsInfo.any { it.index >= 1 }
-                        if (target == null) {
-                            detailFocusManager.moveFocus(FocusDirection.Down)
-                        } else if (!rowBelowShown || !runCatching { target.requestFocus() }.getOrDefault(false)) {
-                            if (!detailFocusManager.moveFocus(FocusDirection.Down)) {
-                                target.requestFocusAfterFrames()
+    // Followed as a flow, so a waiting Down does not rebuild the page.
+    LaunchedEffect(secondaryReady, heroDownHasDestination) {
+        snapshotFlow { pendingDown }.collectLatest {
+            val waitStart = SystemClock.uptimeMillis()
+            fun decide() = heroDownMove(
+                pending = pendingDown,
+                secondaryReady = secondaryReady,
+                hasDestination = heroDownHasDestination,
+                fastScrolling = detailFastScrolling,
+                moving = tapScroll.heroDownMoving,
+                waitedMs = SystemClock.uptimeMillis() - waitStart
+            )
+            var move = decide()
+            if (move == HeroDownMove.WAIT && secondaryReady && !heroDownHasDestination) {
+                delay(HERO_DOWN_DESTINATION_WAIT_MS)
+                move = decide()
+            }
+            when (move) {
+                HeroDownMove.NONE, HeroDownMove.WAIT -> Unit
+                HeroDownMove.DROP -> pendingDown = false
+                HeroDownMove.MOVE -> {
+                    pendingDown = false
+                    tapScroll.heroDownMoving = true
+                    // Focus alone moves the page, so the bring-into-view spec is the only scroll.
+                    coroutineScope.launch {
+                        try {
+                            withFrameNanos { }
+                            val target = currentHeroDownTarget
+                            val rowBelowShown = listState.layoutInfo.visibleItemsInfo.any { it.index >= 1 }
+                            if (target == null) {
+                                detailFocusManager.moveFocus(FocusDirection.Down)
+                            } else if (!rowBelowShown || !runCatching { target.requestFocus() }.getOrDefault(false)) {
+                                if (!detailFocusManager.moveFocus(FocusDirection.Down)) {
+                                    target.requestFocusAfterFrames()
+                                }
                             }
+                        } finally {
+                            tapScroll.heroDownMoving = false
                         }
-                    } finally {
-                        tapScroll.heroDownMoving = false
                     }
                 }
             }
@@ -2952,53 +2994,7 @@ private fun MetaDetailsContent(
     val isRtl = isRtlLayout()
     val backdropWidthPx = remember(localContext) { localContext.resources.displayMetrics.widthPixels.coerceAtLeast(1) }
     val backdropHeightPx = remember(localContext) { localContext.resources.displayMetrics.heightPixels.coerceAtLeast(1) }
-    val leftGradientBitmap = remember(backgroundColor, backdropWidthPx, backdropHeightPx, isRtl) {
-        val w = backdropWidthPx.coerceAtLeast(1)
-        val h = backdropHeightPx.coerceAtLeast(1)
-        val transparent = backgroundColor.copy(alpha = 0f).toArgb()
-        val bmp = android.graphics.Bitmap.createBitmap(w, 2, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
-        val fadeWidth = w * LEFT_GRADIENT_FADE_FRACTION
-        val shader = if (isRtl) {
-            android.graphics.LinearGradient(
-                w.toFloat(), 0f, w - fadeWidth, 0f,
-                intArrayOf(
-                    backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
-                    transparent
-                ),
-                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        } else {
-            android.graphics.LinearGradient(
-                0f, 0f, fadeWidth, 0f,
-                intArrayOf(
-                    backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
-                    transparent
-                ),
-                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, w.toFloat(), 2f, android.graphics.Paint().apply {
-            this.shader = shader
-        })
-        bmp.asImageBitmap()
-    }
+    val leftGradientBitmap = rememberLeftGradientBitmap(backgroundColor, backdropWidthPx, backdropHeightPx, isRtl)
     val bottomGradientBitmap = remember(backgroundColor, backdropWidthPx, backdropHeightPx) {
         val w = backdropWidthPx.coerceAtLeast(1)
         val h = backdropHeightPx.coerceAtLeast(1)
@@ -3069,7 +3065,7 @@ private fun MetaDetailsContent(
             onTrailerControlKey = onTrailerControlKey,
             onTrailerProgressChanged = onTrailerProgressChanged,
             onTrailerEnded = onTrailerEnded,
-            isScrolledPastHero = isScrolledPastHero,
+            pastHero = pastHero,
             leftGradient = leftGradientBitmap,
             bottomGradient = bottomGradientBitmap,
             artFold = artFold,
@@ -3081,19 +3077,21 @@ private fun MetaDetailsContent(
             animationSpec = tween(durationMillis = 480),
             label = "detailContentTrailerFade"
         )
-        val heroGlassSmoke = animateFloatAsState(
-            targetValue = if (heroGlassOverTrailer(
-                    isTrailerPlaying,
-                    isBackgroundTrailerPlaying,
-                    isBackgroundTrailerRendered,
-                    pauseBackgroundTrailerOnScroll,
-                    isScrolledPastHero
-                )
-            ) 1f else 0f,
-            animationSpec = tween(durationMillis = 800),
-            label = "heroGlassSmoke"
-        )
-        val revealSecondaryImmediately = secondaryDemanded || isScrolledPastHero || detailReturnEpisodeFocusRequest?.episode != null
+        val heroGlassWanted by rememberUpdatedState { past: Boolean ->
+            heroGlassOverTrailer(isTrailerPlaying, isBackgroundTrailerPlaying, isBackgroundTrailerRendered, pauseBackgroundTrailerOnScroll, past)
+        }
+        val heroGlassSmoke = remember {
+            Animatable(if (Snapshot.withoutReadObservation { heroGlassWanted(pastHero.value) }) 1f else 0f)
+        }
+        LaunchedEffect(heroGlassSmoke) {
+            snapshotFlow { if (heroGlassWanted(pastHero.value)) 1f else 0f }.collectLatest {
+                if (heroGlassSmoke.value != it) heroGlassSmoke.animateTo(it, tween(800))
+            }
+        }
+        val returnsToEpisode = detailReturnEpisodeFocusRequest?.episode != null
+        val revealSecondaryImmediately = remember(meta.id, returnsToEpisode) {
+            { returnsToEpisode || secondaryDemanded || pastHero.value }
+        }
         CompositionLocalProvider(
             // The hero grows to full height during a trailer; keep the list from
             // scrolling to follow the focused hero while it resizes.
@@ -3102,7 +3100,7 @@ private fun MetaDetailsContent(
             } else {
                 detailPageBringIntoViewSpec
             },
-            LocalGlassVideoSmoke provides heroGlassSmoke
+            LocalGlassVideoSmoke provides heroGlassSmoke.asState()
         ) {
         LazyColumn(
             modifier = Modifier
@@ -3300,13 +3298,16 @@ private fun MetaDetailsContent(
                 }) {
                     val ratings = ratingState.value
                     val showStandardOverallRatings = overallRatingsVisibility.showStandardDetailRatings(ratings.active)
+                    val (release, onBell) = rememberHeroRelease(releaseViewModel, meta, showFullReleaseDate)
                     HeroContentSection(
                         meta = meta,
+                        release = release,
+                        onBell = onBell,
                         heroLogoUrl = heroLogoUrl,
                         nextEpisode = nextEpisode,
                         nextToWatch = nextToWatch,
                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
-                        isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
+                        isPlayEnabled = shufflePoolEmpty || playAnswers,
                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
                             { showHeroPlayOptionsDialog = true }
                         } else {
@@ -3385,13 +3386,14 @@ private fun MetaDetailsContent(
                         },
                         onShowFullDescription = { showSynopsisOverlay = true },
                         onTruncationChanged = { synopsisTruncated = it },
-                        onActionsFocusChanged = {
-                            heroButtonsFocused = it
-                            onHeroActionsFocusChanged(it)
-                        },
+                        onActionsFocusChanged = { heroButtonsFocused = it },
                         detailButtonLabels = detailButtonLabels,
                         textHeld = heroTextHeld,
-                        ratingsExpected = ratings.active
+                        ratingsExpected = ratings.expected,
+                        opening = heroOpening,
+                        atPageTop = {
+                            !secondaryDemanded && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                        }
                     )
                 }
             }
@@ -3433,7 +3435,7 @@ private fun MetaDetailsContent(
                                 selectedTabFocusRequester = selectedSeasonFocusRequester,
                                 upFocusRequester = heroPlayFocusRequester,
                                 downFocusRequester = seasonDownFocusRequester,
-                                isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE,
+                                isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE && !entryContentHidden,
                                 posterStyle = seasonPosterStyle
                             )
                             }
@@ -3494,7 +3496,7 @@ private fun MetaDetailsContent(
                                 onSynopsisBlockHeightChanged = { episodeSynopsisBlockPx.intValue = it },
                                 posterCardCornerRadiusDp = posterCardCornerRadiusDp,
                                 onEpisodeClick = episodeClick,
-                                canPlayEpisode = canPlayEpisode,
+                                canPlayEpisode = episodePlayAnswers,
                                 onEpisodeManualPlayClick = episodeManualClick,
                                 onEpisodeStartFromBeginningClick = { video ->
                                     if (canPlayEpisode(video)) markEpisodeRestore(video.id)
@@ -4198,20 +4200,17 @@ private fun MetaDetailsContent(
     }
 }
 
-/** A fresh press towards the start edge. It leaves Details only from the hero buttons, when nothing further that way takes focus. */
-internal fun isDetailEdgeBackPress(
+/** A fresh press towards the start edge. The page keeps it, also when nothing further that way takes focus. */
+internal fun isDetailEdgePress(
     action: Int,
     keyCode: Int,
     repeatCount: Int,
     isRtl: Boolean,
     overlayOpen: Boolean
 ): Boolean {
-    val backKey = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-    return action == KeyEvent.ACTION_DOWN && keyCode == backKey && repeatCount == 0 && !overlayOpen
+    val startKey = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+    return action == KeyEvent.ACTION_DOWN && keyCode == startKey && repeatCount == 0 && !overlayOpen
 }
-
-internal fun detailEdgePressGoesBack(moved: Boolean, focusInHeroActions: Boolean): Boolean =
-    !moved && focusInHeroActions
 
 internal enum class HeroDownMove { NONE, WAIT, DROP, MOVE }
 
@@ -4249,6 +4248,86 @@ internal fun detailQuickTapScrollAllowed(
     heroDownMoving: Boolean,
     pressTakenByHero: Boolean
 ): Boolean = rapidDown && !heroDownPending && !heroDownMoving && !pressTakenByHero
+
+/** The page's own hero with what the list knew, while the details load. Only Play answers yet; it waits for them. */
+@Composable
+private fun OpeningHero(
+    title: Meta,
+    state: MetaDetailsUiState,
+    showImdbRating: Boolean,
+    ratingsExpected: Boolean,
+    openedWithId: String,
+    logoUrl: String?,
+    textHeld: Boolean,
+    heightText: String?,
+    sourceSignal: () -> com.nuvio.tv.core.stream.SourcePrefetchSignal?,
+    opening: HeroOpening,
+    onPlay: () -> Unit
+) {
+    val playFocus = remember { FocusRequester() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                val direction = isDirectionKey(native.keyCode)
+                if (direction && native.action == KeyEvent.ACTION_DOWN) opening.pressedEarly = earlyWay(native.keyCode, rtl)
+                direction
+            }
+            .onKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (!isPlayKey(native.keyCode)) return@onKeyEvent false
+                if (native.action == KeyEvent.ACTION_UP) onPlay()
+                true
+            }
+    ) {
+        HeroContentSection(
+            meta = title,
+            heroLogoUrl = logoUrl,
+            nextEpisode = null,
+            nextToWatch = null,
+            onPlayClick = onPlay,
+            isInLibrary = state.isInLibrary,
+            onToggleLibrary = {},
+            onLibraryLongPress = {},
+            isMovieWatched = state.isMovieWatched,
+            isMovieWatchedPending = false,
+            onToggleMovieWatched = {},
+            showRandomEpisodeButton = state.randomEpisodeEnabled && title.type == ContentType.SERIES,
+            scoutTitle = if (com.nuvio.tv.domain.model.ScoutFeature.available) {
+                com.nuvio.tv.domain.model.ScoutTitle(title.id, title.apiType, title.name, title.poster)
+            } else null,
+            scoutAliasId = openedWithId,
+            hideMetaInfoImdb = !showImdbRating,
+            showFullReleaseDate = state.showFullReleaseDate,
+            playButtonFocusRequester = playFocus,
+            sourceSignal = sourceSignal,
+            sourceRow = state.heroSourceRow,
+            detailButtonLabels = state.detailButtonLabels,
+            textHeld = textHeld,
+            textMayGrow = state.openingTextMayGrow,
+            ratingsExpected = ratingsExpected,
+            opening = opening,
+            beforeDetails = true,
+            heightText = heightText,
+            release = remember(title.id, state.showFullReleaseDate) { releaseBeforeDetails(title, state.showFullReleaseDate) }
+        )
+    }
+}
+
+/** Where a press leads from Play: down, or along the buttons. The other two lead nowhere. */
+internal fun earlyWay(keyCode: Int, rtl: Boolean): FocusDirection? = when (keyCode) {
+    KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+    KeyEvent.KEYCODE_DPAD_RIGHT -> FocusDirection.Right.takeUnless { rtl }
+    KeyEvent.KEYCODE_DPAD_LEFT -> FocusDirection.Left.takeIf { rtl }
+    else -> null
+}
+
+private fun isDirectionKey(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+    keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+    keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
 @Composable
 private fun LoadingPlayKeyCatcher(onPlay: () -> Unit) {
@@ -4373,12 +4452,22 @@ private fun PlayManualOverrideDialog(
     }
 }
 
+internal fun detailBackdropAlpha(hidden: Boolean, pastHero: Boolean): Float = if (hidden) 0f else if (pastHero) 0.15f else 1f
+
+/**
+ * Coming from Home's bright picture the page starts half way and dims; from the player it starts dimmed. At full
+ * strength a white picture flashed, since the page has none of Home's shade over it yet.
+ */
+internal fun detailBackdropStart(hidden: Boolean, pastHero: Boolean, fromHomePicture: Boolean): Float =
+    if (!hidden && pastHero && fromHomePicture) 0.5f else detailBackdropAlpha(hidden, pastHero)
+
 @Composable
 private fun PersistentDetailBackdrop(
     url: String?, owner: String?, hidden: Boolean, scrolledPastHero: Boolean,
     contentAlpha: () -> Float,
     onLoaded: (String?) -> Unit, onFailed: (String?) -> Unit,
-    artFold: com.nuvio.tv.ui.v2.appearance.DetailArtFold? = null
+    artFold: com.nuvio.tv.ui.v2.appearance.DetailArtFold? = null,
+    fromHomePicture: Boolean = false
 ) {
     val context = LocalContext.current
     val artworkAccent = com.nuvio.tv.ui.v2.appearance.LocalArtworkAccent.current
@@ -4389,8 +4478,8 @@ private fun PersistentDetailBackdrop(
             .size(context.resources.displayMetrics.widthPixels.coerceAtLeast(1),
                 context.resources.displayMetrics.heightPixels.coerceAtLeast(1)).build()
     }
-    val targetAlpha = if (hidden) 0f else if (scrolledPastHero) 0.15f else 1f
-    val alpha = remember { Animatable(targetAlpha) }
+    val targetAlpha = detailBackdropAlpha(hidden, scrolledPastHero)
+    val alpha = remember { Animatable(detailBackdropStart(hidden, scrolledPastHero, fromHomePicture)) }
     val wasHidden = remember { mutableStateOf(hidden) }
     LaunchedEffect(hidden, scrolledPastHero) {
         val reappearing = wasHidden.value && !hidden
@@ -4448,6 +4537,96 @@ private fun PersistentDetailBackdrop(
         onError = { onFailed(url) }, contentScale = ContentScale.Crop, alignment = Alignment.TopEnd)
 }
 
+/** The side shade over the artwork while the title loads, the same one the loaded page draws. */
+@Composable
+private fun LoadingHeroShade(artFold: com.nuvio.tv.ui.v2.appearance.DetailArtFold) {
+    val metrics = LocalContext.current.resources.displayMetrics
+    val shade = rememberLeftGradientBitmap(
+        backgroundColor = NuvioTheme.colors.Background,
+        backdropWidthPx = metrics.widthPixels,
+        backdropHeightPx = metrics.heightPixels,
+        isRtl = isRtlLayout()
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawLeftGradient(shade) { if (artFold.folds()) 0f else 1f }
+    )
+}
+
+@Composable
+private fun rememberLeftGradientBitmap(
+    backgroundColor: Color,
+    backdropWidthPx: Int,
+    backdropHeightPx: Int,
+    isRtl: Boolean
+): ImageBitmap =
+    remember(backgroundColor, backdropWidthPx, backdropHeightPx, isRtl) {
+        val w = backdropWidthPx.coerceAtLeast(1)
+        val h = backdropHeightPx.coerceAtLeast(1)
+        val transparent = backgroundColor.copy(alpha = 0f).toArgb()
+        val bmp = android.graphics.Bitmap.createBitmap(w, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val fadeWidth = w * LEFT_GRADIENT_FADE_FRACTION
+        val shader = if (isRtl) {
+            android.graphics.LinearGradient(
+                w.toFloat(), 0f, w - fadeWidth, 0f,
+                intArrayOf(
+                    backgroundColor.copy(alpha = 1f).toArgb(),
+                    backgroundColor.copy(alpha = 0.95f).toArgb(),
+                    backgroundColor.copy(alpha = 0.84f).toArgb(),
+                    backgroundColor.copy(alpha = 0.70f).toArgb(),
+                    backgroundColor.copy(alpha = 0.52f).toArgb(),
+                    backgroundColor.copy(alpha = 0.34f).toArgb(),
+                    backgroundColor.copy(alpha = 0.18f).toArgb(),
+                    backgroundColor.copy(alpha = 0.07f).toArgb(),
+                    transparent
+                ),
+                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        } else {
+            android.graphics.LinearGradient(
+                0f, 0f, fadeWidth, 0f,
+                intArrayOf(
+                    backgroundColor.copy(alpha = 1f).toArgb(),
+                    backgroundColor.copy(alpha = 0.95f).toArgb(),
+                    backgroundColor.copy(alpha = 0.84f).toArgb(),
+                    backgroundColor.copy(alpha = 0.70f).toArgb(),
+                    backgroundColor.copy(alpha = 0.52f).toArgb(),
+                    backgroundColor.copy(alpha = 0.34f).toArgb(),
+                    backgroundColor.copy(alpha = 0.18f).toArgb(),
+                    backgroundColor.copy(alpha = 0.07f).toArgb(),
+                    transparent
+                ),
+                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), 2f, android.graphics.Paint().apply {
+            this.shader = shader
+        })
+        bmp.asImageBitmap()
+    }
+
+private fun Modifier.drawLeftGradient(leftGradient: ImageBitmap, alpha: () -> Float): Modifier = drawBehind {
+    val gradientAlpha = alpha()
+    if (gradientAlpha <= 0f) return@drawBehind
+    val srcWidth = kotlin.math.ceil(leftGradient.width * LEFT_GRADIENT_FADE_FRACTION).toInt()
+        .coerceIn(1, leftGradient.width)
+    val dstWidth = kotlin.math.ceil(size.width * srcWidth / leftGradient.width).toInt()
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    drawImage(
+        leftGradient,
+        srcOffset = androidx.compose.ui.unit.IntOffset(if (rtl) leftGradient.width - srcWidth else 0, 0),
+        srcSize = androidx.compose.ui.unit.IntSize(srcWidth, leftGradient.height),
+        dstOffset = androidx.compose.ui.unit.IntOffset(if (rtl) size.width.toInt() - dstWidth else 0, 0),
+        dstSize = androidx.compose.ui.unit.IntSize(dstWidth, size.height.toInt()),
+        alpha = gradientAlpha,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
+    )
+}
+
 @Composable
 private fun BackdropLayer(
     trailerUrl: String?,
@@ -4464,11 +4643,12 @@ private fun BackdropLayer(
     onTrailerControlKey: (keyCode: Int, action: Int, repeatCount: Int) -> Boolean,
     onTrailerProgressChanged: (Long, Long) -> Unit,
     onTrailerEnded: () -> Unit,
-    isScrolledPastHero: Boolean,
+    pastHero: State<Boolean>,
     leftGradient: ImageBitmap,
     bottomGradient: ImageBitmap,
     artFold: com.nuvio.tv.ui.v2.appearance.DetailArtFold? = null,
 ) {
+    val isScrolledPastHero by pastHero
     val isBackgroundTrailerPaused =
         isBackgroundTrailerPlaying && pauseBackgroundTrailerOnScroll && isScrolledPastHero
     val isBackgroundTrailerVisible = isBackgroundTrailerPlaying && !isBackgroundTrailerPaused
@@ -4545,31 +4725,7 @@ private fun BackdropLayer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithCache {
-                    onDrawBehind {
-                        if (gradientAlphaState.value > 0f && artFold?.folds() != true) {
-                            val srcWidth = kotlin.math.ceil(leftGradient.width * LEFT_GRADIENT_FADE_FRACTION).toInt()
-                                .coerceIn(1, leftGradient.width)
-                            val dstWidth = kotlin.math.ceil(size.width * srcWidth / leftGradient.width).toInt()
-                            val rtl = layoutDirection == LayoutDirection.Rtl
-                            drawImage(
-                                leftGradient,
-                                srcOffset = androidx.compose.ui.unit.IntOffset(
-                                    if (rtl) leftGradient.width - srcWidth else 0,
-                                    0
-                                ),
-                                srcSize = androidx.compose.ui.unit.IntSize(srcWidth, leftGradient.height),
-                                dstOffset = androidx.compose.ui.unit.IntOffset(
-                                    if (rtl) size.width.toInt() - dstWidth else 0,
-                                    0
-                                ),
-                                dstSize = androidx.compose.ui.unit.IntSize(dstWidth, size.height.toInt()),
-                                alpha = gradientAlphaState.value,
-                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
-                            )
-                        }
-                    }
-                }
+                .drawLeftGradient(leftGradient) { if (artFold?.folds() == true) 0f else gradientAlphaState.value }
         )
     }
 }
@@ -4597,7 +4753,7 @@ private fun PeopleSectionTabs(
                 if (index > 0) {
                     Spacer(
                         modifier = Modifier
-                            .padding(horizontal = 10.dp)
+                            .padding(horizontal = NuvioTheme.spacing.sm)
                             .width(1.dp)
                             .height(16.dp)
                             .background(NuvioTheme.colors.TextPrimary.copy(alpha = 0.45f))
@@ -4617,6 +4773,8 @@ private fun PeopleSectionTabs(
         }
 
         Row(
+            // The names, not their highlight, start on the page's edge.
+            modifier = Modifier.offset(x = -PEOPLE_TAB_INSET),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             renderTabs(tabs)
@@ -4663,25 +4821,36 @@ private fun PeopleSectionTabButton(
             },
         colors = CardDefaults.colors(
             containerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent
+            focusedContainerColor = com.nuvio.tv.ui.v2.components.arcControlFocusFill(NuvioTheme.colors.TextPrimary.copy(alpha = 0.16f))
         ),
         border = CardDefaults.border(
             focusedBorder = Border(
                 border = BorderStroke(NuvioTheme.spacing.none, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.xl)
+                shape = RoundedCornerShape(NuvioTheme.radii.sm)
             )
         ),
-        scale = CardDefaults.scale(focusedScale = 1.03f)
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.sm)),
+        scale = CardDefaults.scale(focusedScale = 1f)
     ) {
+        val accent = NuvioTheme.colors.Secondary
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
             color = when {
-                isFocused -> NuvioTheme.colors.TextPrimary
+                isFocused -> com.nuvio.tv.ui.v2.components.arcControlFocusContent(NuvioTheme.colors.TextPrimary)
                 selected -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.92f)
                 else -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.55f)
             },
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.xxs)
+            modifier = Modifier
+                .drawBehind {
+                    if (selected && !isFocused) {
+                        val inset = PEOPLE_TAB_INSET.toPx()
+                        drawRect(accent, androidx.compose.ui.geometry.Offset(inset, size.height - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - inset * 2, 2.dp.toPx()))
+                    }
+                }
+                .padding(horizontal = PEOPLE_TAB_INSET, vertical = NuvioTheme.spacing.xs)
         )
     }
 }
+
+private val PEOPLE_TAB_INSET = 8.dp

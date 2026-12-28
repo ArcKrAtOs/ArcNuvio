@@ -10,6 +10,7 @@ import com.nuvio.tv.ui.v2.components.arcControlFocusContent
 import com.nuvio.tv.ui.v2.components.arcInset
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.smallText
 import com.nuvio.tv.ui.screens.settings.isV2Settings
 import com.nuvio.tv.ui.screens.settings.settingsItemColor
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -56,14 +57,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.AuthState
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.firstGraphemeOrNull
 
@@ -144,6 +146,7 @@ private fun SignedInAccountSettingsContent(
 ) {
     val listState = rememberLazyListState()
     var showSignOutConfirmation by remember { mutableStateOf(false) }
+    val signOutPin: SignOutPinViewModel = hiltViewModel()
 
     Column(
         modifier = if (isV2Settings()) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
@@ -185,13 +188,12 @@ private fun SignedInAccountSettingsContent(
 
     if (showSignOutConfirmation) {
         AccountSignOutConfirmationDialog(
-            onConfirm = {
-                viewModel.signOut()
-                showSignOutConfirmation = false
-            },
+            pin = signOutPin,
+            onSignOut = viewModel::signOut,
             onDismiss = { showSignOutConfirmation = false }
         )
     }
+    SignOutPinQuestion(signOutPin)
 }
 
 @Composable
@@ -263,7 +265,7 @@ private fun SyncStatChip(label: String, value: String) {
         )
         Text(
             text = label,
-            fontSize = 9.sp,
+            fontSize = smallText(9.sp),
             color = NuvioTheme.colors.TextTertiary
         )
     }
@@ -308,7 +310,7 @@ private fun ProfileSyncRow(profile: ProfileSyncStats) {
             Text(
                 text = profile.profileName.firstGraphemeOrNull()?.uppercase() ?: "?",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = smallText(11.sp),
                 fontWeight = FontWeight.Bold
             )
         }
@@ -350,13 +352,13 @@ private fun ProfileStatValue(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = count.toString(),
-            fontSize = 12.sp,
+            fontSize = smallText(12.sp),
             color = if (count > 0) valueColor else faintColor,
             fontWeight = FontWeight.Medium
         )
         Text(
             text = label,
-            fontSize = 8.sp,
+            fontSize = smallText(8.sp),
             color = faintColor
         )
     }
@@ -436,7 +438,7 @@ private fun SettingsActionButton(
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 11.sp,
+                    fontSize = smallText(11.sp),
                     color = noteColor
                 )
             }

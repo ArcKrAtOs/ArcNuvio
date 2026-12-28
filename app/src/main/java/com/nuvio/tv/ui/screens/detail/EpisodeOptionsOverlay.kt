@@ -72,8 +72,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -139,6 +139,10 @@ internal fun episodeOverlayActionKinds(
     if (showPlayManually && isPlayEnabled) add(EpisodeOverlayActionKind.PLAY_MANUALLY)
     if (hasProgress && isPlayEnabled) add(EpisodeOverlayActionKind.START_FROM_BEGINNING)
 }
+
+/** The menu opens on Play; on the first line that works where the episode can't be played, or is playing already. */
+internal fun initialEpisodeOverlayAction(enabled: List<Boolean>, play: Int): Int =
+    if (enabled.getOrElse(play) { false }) play else enabled.indexOf(true).coerceAtLeast(0)
 
 internal fun isEpisodeOverlayActionEnabled(
     kind: EpisodeOverlayActionKind,
@@ -314,7 +318,7 @@ internal fun EpisodeOptionsOverlay(
             add(action)
         }
     }
-    val initialActionIndex = actions.indexOfFirst { it.enabled }.coerceAtLeast(0)
+    val initialActionIndex = initialEpisodeOverlayAction(actions.map { it.enabled }, actions.indexOf(kindActions.first { it.first == EpisodeOverlayActionKind.PLAY }.second))
     var acceptsSelectKey by remember { mutableStateOf(false) }
 
     val hasEnabledAction = actions.any { it.enabled }

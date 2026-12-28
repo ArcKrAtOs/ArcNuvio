@@ -28,7 +28,10 @@ internal object PlayerStallWatchdogPolicy {
         val durationMs: Long,
         val stalledForMs: Long,
         val isInBackground: Boolean = false,
+        val playWhenReady: Boolean = true,
         val isLoading: Boolean = true,
+        val isLive: Boolean = false,
+        /** No picture yet: film that is buffered but does not start is the start-up watchdog's. */
         val isInitialLoad: Boolean = false,
         val lastRebuildPositionMs: Long? = null,
         val thresholdMs: Long = PlayerRuntimeController.STALL_WATCHDOG_THRESHOLD_MS,
@@ -49,7 +52,7 @@ internal object PlayerStallWatchdogPolicy {
     }
 
     fun evaluate(input: Input): Decision {
-        if (input.isInBackground) {
+        if (input.isInBackground || !input.playWhenReady) {
             return Decision.ResetTimer
         }
         if (input.stalledForMs < input.thresholdMs) {
@@ -57,9 +60,6 @@ internal object PlayerStallWatchdogPolicy {
         }
         val playheadMs = input.playheadMs.coerceAtLeast(0L)
         val durationMs = input.durationMs
-        if (input.isInitialLoad && (input.isLoading || input.bufferedPositionMs <= playheadMs)) {
-            return Decision.KeepWaiting
-        }
         if (durationMs == C.TIME_UNSET || durationMs <= 0L) {
             return Decision.SkipUnknownDuration
         }
@@ -67,18 +67,17 @@ internal object PlayerStallWatchdogPolicy {
         if (bufferedNow <= playheadMs) {
             return Decision.SkipBufferedNotAhead
         }
-        if (!input.isLoading) {
-            val rebuiltAtMs = input.lastRebuildPositionMs
-            return if (rebuiltAtMs != null && abs(playheadMs - rebuiltAtMs) < SAME_STALL_DISTANCE_MS) {
-                Decision.SkipAlreadyRebuilt
-            } else {
-                Decision.RebuildPlayer(playheadMs)
+        if (bufferedNow - playheadMs >= input.minDataAheadToWaitMs) {
+            if (input.isInitialLoad) return Decision.KeepWaiting
+            if (!input.isLoading && !input.isLive) {
+                val rebuiltAtMs = input.lastRebuildPositionMs
+                return if (rebuiltAtMs != null && abs(playheadMs - rebuiltAtMs) < SAME_STALL_DISTANCE_MS) {
+                    Decision.SkipAlreadyRebuilt
+                } else {
+                    Decision.RebuildPlayer(playheadMs)
+                }
             }
-        }
-        if (bufferedNow - playheadMs >= input.minDataAheadToWaitMs &&
-            input.stalledForMs < input.dataAheadMaxWaitMs
-        ) {
-            return Decision.KeepWaiting
+            if (input.stalledForMs < input.dataAheadMaxWaitMs) return Decision.KeepWaiting
         }
         val targetPastBufferedMs = if (bufferedNow > Long.MAX_VALUE - input.skipPastBufferedMs) {
             Long.MAX_VALUE

@@ -122,6 +122,13 @@ class BackupStores @Inject constructor(
 
     val signedInUserId: String? get() = if (authManager.isAuthenticated) authManager.currentUserId else null
 
+    /** Whether a rating limit on this box is stricter than the one in [profiles], a backup's profiles part. */
+    fun keepsStricterLimit(profiles: List<BackupEntry>): Boolean = BackupRatingLimits.staysStricter(
+        current = context.getSharedPreferences(BackupRatingLimits.STORE, Context.MODE_PRIVATE).all,
+        saved = profiles.firstOrNull { it.kind == BackupStoreKind.PREFS && it.store == BackupRatingLimits.STORE }?.values.orEmpty(),
+        profileIds = profileManager.profiles.value.mapTo(HashSet()) { it.id }
+    )
+
     fun currentBoxId(): String? =
         BackupBox.idOf(runCatching { Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull())
 
@@ -166,7 +173,7 @@ class BackupStores @Inject constructor(
         if (written > 0) com.nuvio.tv.data.local.AppearanceTidyUpgrade.runAgain(context)
         if (signedIn && (BackupPart.SETTINGS in parts || BackupPart.SECRETS in parts)) {
             val userId = authManager.currentUserId
-            restoredProfiles.forEach { profileId -> runCatching { syncStateStore.markPending(profileId, userId) } }
+            restoredProfiles.forEach { profileId -> runCatching { syncStateStore.markRestored(profileId, userId) } }
         }
         return BackupApplyResult(written, failed, restored)
     }
@@ -197,10 +204,13 @@ class BackupStores @Inject constructor(
             }
             BackupStoreKind.PREFS -> {
                 val prefs = context.getSharedPreferences(spec.name, Context.MODE_PRIVATE)
+                val values = if (spec.name == BackupRatingLimits.STORE) {
+                    BackupRatingLimits.restored(prefs.all, entry.values, signedIn, profileManager.profiles.value.mapTo(HashSet()) { it.id })
+                } else entry.values
                 val editor = prefs.edit()
-                prefs.all.keys.filter { BackupCatalog.partFor(spec, it) == part && it !in entry.values }
+                prefs.all.keys.filter { BackupCatalog.partFor(spec, it) == part && it !in values }
                     .forEach(editor::remove)
-                entry.values.forEach { (key, value) ->
+                values.forEach { (key, value) ->
                     when (value) {
                         is BackupValue.Text -> editor.putString(key, value.value)
                         is BackupValue.Flag -> editor.putBoolean(key, value.value)
@@ -255,9 +265,9 @@ internal fun Preferences.toBackupValues(): Map<String, BackupValue> =
     asMap().mapNotNull { (key, raw) -> BackupValue.of(raw)?.let { key.name to it } }.toMap()
 
 internal fun MutablePreferences.replacePart(spec: BackupStoreSpec, part: BackupPart, values: Map<String, BackupValue>) {
-    asMap().keys.filter { BackupCatalog.partFor(spec, it.name) == part && it.name !in values }.forEach { remove(it) }
+    asMap().keys.filter { BackupCatalog.clears(spec, it.name, part) && it.name !in values }.forEach { remove(it) }
     values.forEach { (key, value) ->
-        if (BackupCatalog.partFor(spec, key) != part) return@forEach
+        if (!BackupCatalog.restores(spec, key, part)) return@forEach
         when (value) {
             is BackupValue.Text -> this[stringPreferencesKey(key)] = value.value
             is BackupValue.Flag -> this[booleanPreferencesKey(key)] = value.value

@@ -192,7 +192,10 @@ class TrailerService(
                         Log.d(TAG, "IMDb stand-in error: ${error.message}")
                         null
                     }
-                    if (standIn != null) return@withLock TrailerLookupResult(standIn)
+                    if (standIn != null) {
+                        TrailerTries.note("IMDb stood in for YouTube")
+                        return@withLock TrailerLookupResult(standIn)
+                    }
                 }
                 if (lookup.source == null) lowResolution()?.let { return@withLock it }
                 if (videoRefused) lookup = askYouTube()
@@ -201,6 +204,7 @@ class TrailerService(
                 val source = lookup.source?.let {
                     it.copy(validUntilMs = minOf(clock.millis() + ttl, TrailerSourceExpiry.expiresAtMs(it)))
                 }
+                if (source == null) TrailerTries.note(TrailerTries.missed(lookup))
                 val definiteMiss = lookup.definiteMiss && !imdbFailed
                 val refused = lookup.refused && !imdbFailed
                 // Retry the preferred provider soon after a YouTube fallback.
@@ -586,7 +590,8 @@ class TrailerService(
             val response = tmdbApi.getMovieVideos(
                 movieId = tmdbId,
                 apiKey = tmdbService.apiKey(),
-                language = language
+                language = language,
+                alsoLanguages = TrailerRegions.asked(language)
             )
             if (!response.isSuccessful) {
                 Log.w(TAG, "TMDB movie videos request failed ($tmdbId/$language): ${response.code()}")
@@ -607,7 +612,8 @@ class TrailerService(
             val response = tmdbApi.getTvVideos(
                 tvId = tmdbId,
                 apiKey = tmdbService.apiKey(),
-                language = language
+                language = language,
+                alsoLanguages = TrailerRegions.asked(language)
             )
             if (!response.isSuccessful) {
                 Log.w(TAG, "TMDB tv videos request failed ($tmdbId/$language): ${response.code()}")
@@ -730,7 +736,8 @@ internal fun normalizeTmdbMediaType(type: String?): String? {
 /**
  * Ranks candidates for the user's chosen TMDB trailer language first (e.g. "en-US",
  * "fr-FR"), falling back to English as a safety net when nothing matches that
- * language, and only then to whatever else is available.
+ * language, and only then to whatever else is available. For a language with more
+ * than one region the viewer's own comes first, see [TrailerRegions].
  */
 internal fun rankTmdbVideoCandidates(
     results: List<TmdbVideoResult>,
@@ -764,6 +771,7 @@ internal fun rankTmdbVideoCandidates(
                 .thenByDescending { parsePublishedAtEpoch(it.publishedAt) }
         )
         .toList()
+        .let { TrailerRegions.ownFirst(it, preferredLanguageCode) }
 }
 
 private fun videoTypePriority(type: String?): Int {

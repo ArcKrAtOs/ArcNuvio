@@ -261,10 +261,11 @@ class ProfileSettingsPendingPushTest {
             PostgrestResult(response, Headers.Empty, postgrest)
         }
         val state = ProfileSettingsSyncStateStore(contextWith(FakeSharedPreferences()))
+        state.markAccountRead(1, "user-a")
         val service = ProfileSettingsSyncService(
             authManager, postgrest, profileManager, factory, identity,
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), state
+            mockk(relaxed = true), state, mockk(relaxed = true)
         )
         scopes += ProfileSettingsSyncService::class.java.getDeclaredField("scope")
             .apply { isAccessible = true }.get(service) as CoroutineScope

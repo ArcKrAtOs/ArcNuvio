@@ -639,7 +639,7 @@ enum class VodCacheSizeMode {
 
 /**
  * How a held seek key speeds up and how long a seek waits on the thumbnail while the film plays. CONFIRM glides like
- * BALANCED but only seeks on OK, paused or playing, with or without thumbnails.
+ * GENTLE but only seeks on OK, paused or playing, with or without thumbnails.
  */
 enum class SeekingMode {
     GENTLE, BALANCED, FAST, CONFIRM
@@ -904,6 +904,7 @@ class PlayerSettingsDataStore @Inject constructor(
         private const val AUDIO_AMPLIFICATION_DB_MAX = 10
         private const val CENTER_MIX_LEVEL_DB_MIN = 0
         private const val CENTER_MIX_LEVEL_DB_MAX = 12
+        private const val MAX_BACK_BUFFER_MS = 120_000
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -1142,8 +1143,8 @@ class PlayerSettingsDataStore @Inject constructor(
         }
         ioScope.launch {
             profileManager.activeProfileId.collect { pid ->
-                migrateProfile(pid)
-                migrateLegacyDiagnostics(pid)
+                upkeep(pid)
+                carryOnUnsaved("diagnostics move") { migrateLegacyDiagnostics(pid) }
             }
         }
     }
@@ -1157,8 +1158,12 @@ class PlayerSettingsDataStore @Inject constructor(
         factory.get(profileId, FEATURE).edit { it.remove(lastPlaybackDiagnosticsKey) }
     }
 
+    private suspend fun upkeep(profileId: Int) = carryOnUnsaved("player settings upkeep") { migrateProfile(profileId) }
+
     private suspend fun migrateProfile(profileId: Int) {
         factory.get(profileId, FEATURE).edit { prefs ->
+                if (prefs.asMap().isEmpty()) prefs[PlayerSettingsUpkeep.newHereKey] = true
+
                 val loadControlMigrated = prefs.typed(migrationLoadControlDefaultsAlignedDoneKey) ?: false
                 if (!loadControlMigrated) {
                     val currentMin = prefs.typed(minBufferMsKey)
@@ -1420,18 +1425,18 @@ class PlayerSettingsDataStore @Inject constructor(
     /** Capture profile identity inside its store flow; never pair separately sampled flows. */
     internal val runtimePlayerSettings: Flow<PlayerRuntimeSettingsSnapshot> =
         profileManager.activeProfileId.flatMapLatest { pid ->
-            readPlayerSettings(factory.get(pid, FEATURE).data.onStart { migrateProfile(pid) })
+            readPlayerSettings(factory.get(pid, FEATURE).data.onStart { upkeep(pid) })
                 .map { PlayerRuntimeSettingsSnapshot(pid, it) }
         }
 
     val playerSettings: Flow<PlayerSettings> = readPlayerSettings(
         profileManager.activeProfileId.flatMapLatest { pid ->
-            factory.get(pid, FEATURE).data.onStart { migrateProfile(pid) }
+            factory.get(pid, FEATURE).data.onStart { upkeep(pid) }
         }
     )
 
     internal fun playerSettingsForProfile(profileId: Int): Flow<PlayerSettings> = readPlayerSettings(
-        factory.get(profileId, FEATURE).data.onStart { migrateProfile(profileId) }
+        factory.get(profileId, FEATURE).data.onStart { upkeep(profileId) }
     )
 
     private fun readPlayerSettings(data: Flow<androidx.datastore.preferences.core.Preferences>): Flow<PlayerSettings> = data.map { prefs ->
@@ -1680,7 +1685,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 resizeMode = (prefs.typed(resizeModeKey) ?: 0).coerceIn(0, 4),
                 enableHttp2 = prefs.typed(enableHttp2Key) ?: PlayerSettings.DEFAULT_ENABLE_HTTP2,
                 nuvioPerformanceModeEnabled = (prefs.typed(nuvioPerformanceModeEnabledKey) ?: PlayerSettings.DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED) &&
-                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O,
+                        com.nuvio.tv.core.player.NativeMemorySupport.available,
                 subtitleStyle = run {
                     val resolvedPreferredLanguage = resolveSubtitlePreferredLanguage(
                         storedSubtitlePreferredLanguage(prefs),
@@ -1750,13 +1755,13 @@ class PlayerSettingsDataStore @Inject constructor(
         }
 
     val useLibass: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.onStart { migrateProfile(pid) }
+        factory.get(pid, FEATURE).data.onStart { upkeep(pid) }
     }.map { prefs ->
         prefs.typed(useLibassKey) ?: false
     }
 
     val libassRenderType: Flow<LibassRenderType> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.onStart { migrateProfile(pid) }
+        factory.get(pid, FEATURE).data.onStart { upkeep(pid) }
     }.map { prefs ->
         prefs.typed(libassRenderTypeKey)?.let {
             try { LibassRenderType.valueOf(it) } catch (e: Exception) { LibassRenderType.OVERLAY_OPEN_GL }
@@ -1770,7 +1775,7 @@ class PlayerSettingsDataStore @Inject constructor(
 
     internal fun lastPlaybackDiagnosticsForProfile(profileId: Int): Flow<LastPlaybackDiagnostics> =
         factory.get(profileId, DIAGNOSTICS_FEATURE).data
-            .onStart { migrateLegacyDiagnostics(profileId) }
+            .onStart { carryOnUnsaved("diagnostics move") { migrateLegacyDiagnostics(profileId) } }
             .catch { e ->
                 if (e is IOException) {
                     Log.w("PlayerSettingsDataStore", "Failed to read playback diagnostics, using EMPTY", e)
@@ -2179,14 +2184,18 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { it[preferredAudioLanguageKey] = normalizeSelectableLanguageCode(language.ifBlank { AudioLanguageOption.DEVICE }) }
     }
 
-    /** True while this profile has no player settings saved or synced in, so it is a new profile. */
-    suspend fun isUntouched(): Boolean = store().data.first().asMap().isEmpty()
+    /** True while neither the viewer nor the account has set anything in this profile, so it is a new one. */
+    suspend fun isNewProfile(profileId: Int): Boolean {
+        migrateProfile(profileId)
+        return PlayerSettingsUpkeep.isNew(factory.get(profileId, FEATURE).data.first())
+    }
 
     /** A new viewer hears a film in its own language first, then [deviceLanguage]; a saved choice is never replaced. */
-    suspend fun seedOriginalAudioFirst(deviceLanguage: String?) {
-        store().edit { prefs ->
+    suspend fun seedOriginalAudioFirst(profileId: Int, deviceLanguage: String?) {
+        factory.get(profileId, FEATURE).edit { prefs ->
             if (prefs[preferredAudioLanguageKey] != null) return@edit
             prefs[preferredAudioLanguageKey] = AudioLanguageOption.ORIGINAL
+            prefs[PlayerSettingsUpkeep.audioSeededKey] = true
             val second = deviceLanguage?.takeIf { it.isNotBlank() }?.let(::normalizeSecondaryAudioLanguageCode)
             if (second != null && prefs[secondaryPreferredAudioLanguageKey] == null) prefs[secondaryPreferredAudioLanguageKey] = second
         }
@@ -3052,7 +3061,7 @@ class PlayerSettingsDataStore @Inject constructor(
     internal suspend fun setBufferBackBufferDurationMs(ms: Int, profileId: Int) {
         store(profileId).edit { prefs ->
             val isNativeMemory = isNativeMemoryActive(prefs)
-            val maxLimit = if (isNativeMemory) 240_000 else 120_000
+            val maxLimit = if (isNativeMemory) 240_000 else MAX_BACK_BUFFER_MS
             prefs[backBufferDurationMsKey] = ms.coerceIn(0, maxLimit)
         }
     }
@@ -3214,7 +3223,7 @@ class PlayerSettingsDataStore @Inject constructor(
     val nuvioPerformanceModeEnabled: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             (prefs.typed(nuvioPerformanceModeEnabledKey) ?: PlayerSettings.DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED) &&
-                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                    com.nuvio.tv.core.player.NativeMemorySupport.available
         }
     }
 
@@ -3236,12 +3245,32 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    /** Off with the numbers kept for the next time by hand, as far as they fit without native memory. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    suspend fun leaveNuvioPerformanceMode() {
+        store().edit { prefs ->
+            if (prefs.typed(nuvioPerformanceModeEnabledKey) != true) return@edit
+            // Off first: the limits below follow it.
+            prefs[nuvioPerformanceModeEnabledKey] = false
+            prefs[allowLargeTargetBufferKey] = false
+            capStored(prefs, parallelConnectionCountKey, PlayerSettings.maxParallelConnectionCount(nativeMemory = false))
+            capTargetToStandardRange(prefs)
+            capStored(prefs, minBufferMsKey, BufferAhead.limitMs(nativeMemory = false))
+            capStored(prefs, maxBufferMsKey, BufferAhead.limitMs(nativeMemory = false))
+            capStored(prefs, backBufferDurationMsKey, MAX_BACK_BUFFER_MS)
+        }
+    }
+
+    private fun capStored(prefs: MutablePreferences, key: Preferences.Key<Int>, limit: Int) {
+        if ((prefs.typed(key) ?: return) > limit) prefs[key] = limit
+    }
+
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     suspend fun setNuvioPerformanceModeEnabled(enabled: Boolean) = setNuvioPerformanceModeEnabled(enabled, profileManager.activeProfileId.value)
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     internal suspend fun setNuvioPerformanceModeEnabled(enabled: Boolean, profileId: Int) {
-        val actualEnabled = enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        val actualEnabled = enabled && com.nuvio.tv.core.player.NativeMemorySupport.available
         store(profileId).edit { prefs ->
             prefs[nuvioPerformanceModeEnabledKey] = actualEnabled
             if (actualEnabled) {
@@ -3282,7 +3311,7 @@ class PlayerSettingsDataStore @Inject constructor(
 
     private fun isNativeMemoryActive(prefs: androidx.datastore.preferences.core.Preferences): Boolean {
         val isEnabled = prefs.typed(nuvioPerformanceModeEnabledKey) ?: PlayerSettings.DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED
-        return isEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        return isEnabled && com.nuvio.tv.core.player.NativeMemorySupport.available
     }
 }
 

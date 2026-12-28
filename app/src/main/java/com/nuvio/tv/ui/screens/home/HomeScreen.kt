@@ -92,8 +92,10 @@ fun HomeScreen(
     onNavigateToAddons: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val textSizeNotice = remember { mutableStateOf(false) }
+    TextSizeNoticeHost(homeReady = !uiState.isLoading && uiState.catalogRows.isNotEmpty(), open = textSizeNotice)
     HeavySetupNoticeHost(
-        homeReady = !uiState.isLoading && uiState.catalogRows.isNotEmpty(),
+        homeReady = !uiState.isLoading && uiState.catalogRows.isNotEmpty() && !textSizeNotice.value,
         onNavigateToAddons = onNavigateToAddons
     )
     LegacySiloNoticeHost(homeReady = !uiState.isLoading)
@@ -217,6 +219,7 @@ fun HomeScreen(
                     videoUrl = viewModel.trailerPreviewUrlsState[itemId],
                     audioUrl = viewModel.trailerPreviewAudioUrlsState[itemId]
                 )
+                HeroBackdropState.updateForCard(item, viewModel.openingOf(item))
                 if (noirDolly?.open { onContinueWatchingDetails(item) } != true) onContinueWatchingDetails(item)
             } else {
                 onContinueWatchingClick(item)
@@ -231,6 +234,7 @@ fun HomeScreen(
                 videoUrl = viewModel.trailerPreviewUrlsState[itemId],
                 audioUrl = viewModel.trailerPreviewAudioUrlsState[itemId]
             )
+            HeroBackdropState.updateForCard(item, viewModel.openingOf(item))
             onContinueWatchingDetails(item)
         }
     }
@@ -517,10 +521,12 @@ fun HomeScreen(
                     StartupAuthNotice.NUVIO -> stringResource(R.string.auth_notice_nuvio_logged_out)
                     StartupAuthNotice.TRAKT -> stringResource(R.string.auth_notice_trakt_logged_out)
                     StartupAuthNotice.TRAKT_RESTORED -> stringResource(R.string.backup_trakt_sign_in_again)
+                    StartupAuthNotice.TRAKT_APP_CHANGED -> stringResource(R.string.trakt_app_changed_sign_in_again)
                 },
                 maxLines = 2,
                 textColor = NuvioTheme.colors.Warning,
                 warning = true,
+                solid = true,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = NuvioTheme.spacing.xl)
@@ -572,7 +578,7 @@ fun HomeScreen(
             mixItem = item,
             onDismiss = { posterOptionsTarget = null },
             onDetails = {
-                onNavigateToDetail(item.id, item.apiType, selectedPoster.addonBaseUrl)
+                posterOpener(onNavigateToDetail)(item, selectedPoster.addonBaseUrl)
                 posterOptionsTarget = null
             },
             onToggleLibrary = {
@@ -823,6 +829,7 @@ private fun ModernHomeRoute(
             failedEnrichmentIds = { failedEnrichmentIds.value },
             heroSeriesFacts = { heroSeriesFacts.value },
             onSeriesHeroSettled = remember(viewModel) { { ref: HeroSeriesRef -> viewModel.onSeriesHeroSettled(ref) } },
+            onHeroFocusMoved = remember(viewModel) { { viewModel.onHeroFocusMoved() } },
             trailerPreviewUrls = viewModel.trailerPreviewUrls,
             trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,
             onNavigateToDetail = onNavigateToDetail,

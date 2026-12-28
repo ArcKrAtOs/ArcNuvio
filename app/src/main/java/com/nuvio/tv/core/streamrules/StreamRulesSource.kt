@@ -1,10 +1,15 @@
 package com.nuvio.tv.core.streamrules
 
+import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sync.ProfileSettingsSyncStateStore
 import com.nuvio.tv.data.local.DebridSettingsDataStore
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.StreamChoiceSettings
 import com.nuvio.tv.data.local.StreamChoiceSettingsDataStore
+import com.nuvio.tv.data.local.carryOnUnsaved
+import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.DebridStreamPreferences
 import dagger.Binds
 import dagger.Module
@@ -40,11 +45,14 @@ interface StreamRulesSource {
     /** The snapshot now, never waiting: today's behaviour if the first one isn't read yet. Every pick uses this. */
     fun now(): StreamRules
 
-    /** [now] with what SeaDex lists for [title] if that is known; if not, it is asked for in the background, never waited on. */
+    /** [now] with the names of [title] and what SeaDex lists for it if that is known; if not, it is asked for in the background, never waited on. */
     fun nowFor(title: TitleRef): StreamRules = now()
 
     /** An answer that [nowFor] asked for came in, so a list on screen can be ranked again. */
     val bestArrived: Flow<Unit> get() = emptyFlow()
+
+    /** Add-ons the viewer set to decide for themselves, also under Custom, where the choice doesn't change the order. */
+    val decidingAddons: Flow<Set<String>> get() = kotlinx.coroutines.flow.flowOf(emptySet())
 
     companion object {
         /** Today's behaviour for code built without the settings (tests, previews). */
@@ -69,7 +77,8 @@ object StreamRulesCompiler {
         preferences: DebridStreamPreferences?,
         device: DeviceFacts,
         extraChoices: Map<Trait, Choice> = emptyMap(),
-        aggregators: Map<String, AggregatorMode> = choice.aggregators
+        aggregators: Map<String, AggregatorMode> = choice.aggregators,
+        deviceLanguage: String? = java.util.Locale.getDefault().language
     ): StreamRules {
         val autoPlay = AutoPlayRules.from(player, emptySet())
         val style = choice.style ?: ViewingStyle.CUSTOM
@@ -90,7 +99,8 @@ object StreamRulesCompiler {
             speedCeiling = StylePresets.weights(style).ceiling,
             stayWithinSpeed = choice.stayWithinSpeed,
             trusted = choice.trusted,
-            plainList = choice.listExtras == false
+            plainList = choice.listExtras == false,
+            listensTo = ListensTo.from(player, deviceLanguage)
         )
     }
 }
@@ -101,16 +111,38 @@ class StreamRulesRepository @Inject constructor(
     private val playerSettingsDataStore: PlayerSettingsDataStore,
     private val debridSettingsDataStore: DebridSettingsDataStore,
     private val deviceFacts: DeviceFactsSource,
-    private val seaDex: dagger.Lazy<SeaDexLookup>
+    private val profileManager: ProfileManager,
+    private val authManager: AuthManager,
+    private val syncState: ProfileSettingsSyncStateStore,
+    private val seaDex: dagger.Lazy<SeaDexLookup>,
+    private val titleNames: dagger.Lazy<TitleNamesSource>
 ) : StreamRulesSource {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The choice store; a new profile on a new install starts on Recommended, every other one stays as it is. */
-    private val choices = choiceStore.settings.onEach {
-        if (it.style != null || !deviceFacts.installedWithStreamChoice()) return@onEach
-        if (choiceStore.startOnRecommended(newInstall = true, profileUntouched = playerSettingsDataStore.isUntouched())) {
-            playerSettingsDataStore.seedOriginalAudioFirst(java.util.Locale.getDefault().language)
-        }
+    private val choices = combine(choiceStore.settings, authManager.authState, syncState.accountReads) { choice, _, _ -> choice }.onEach {
+        if (it.style != null) return@onEach
+        carryOnUnsaved("new viewer start") { startNewViewer() }
+    }.distinctUntilChanged()
+
+    private suspend fun startNewViewer() {
+        if (!deviceFacts.installedWithStreamChoice()) return
+        val profileId = profileManager.activeProfileId.value
+        if (!accountHeard(profileId)) return
+        // Quality rules only work on Custom: a viewer who made some has chosen it.
+        if (debridSettingsDataStore.settings.first().streamPreferences != DebridStreamPreferences()) return
+        if (!playerSettingsDataStore.isNewProfile(profileId)) return
+        // The style comes last: while it is missing, a start that was cut short is finished the next time.
+        playerSettingsDataStore.seedOriginalAudioFirst(profileId, java.util.Locale.getDefault().language)
+        choiceStore.startOnRecommended(profileId, newInstall = true, profileUntouched = true)
+    }
+
+    /** Signed in, only the account can tell whether this viewer is new; until it was read here nothing is decided. */
+    private fun accountHeard(profileId: Int): Boolean = when (authManager.authState.value) {
+        AuthState.SignedOut -> true
+        AuthState.Loading -> false
+        is AuthState.FullAccount ->
+            authManager.currentUserId?.takeIf { it.isNotEmpty() }?.let { syncState.accountRead(profileId, it) } ?: false
     }
 
     private val compiled: StateFlow<StreamRules?> = combine(
@@ -127,6 +159,9 @@ class StreamRulesRepository @Inject constructor(
 
     override val rules: StateFlow<StreamRules> = compiled.filterNotNull()
         .stateIn(scope, SharingStarted.Eagerly, StreamRules())
+
+    override val decidingAddons: Flow<Set<String>> = choiceStore.settings
+        .map { choice -> choice.aggregators.filterValues { it == AggregatorMode.ADDON_DECIDES }.keys }.distinctUntilChanged()
 
     override suspend fun current(): StreamRules =
         withTimeoutOrNull(FIRST_READ_TIMEOUT_MS) { compiled.filterNotNull().first() } ?: rules.value
@@ -145,7 +180,7 @@ class StreamRulesRepository @Inject constructor(
     override val bestArrived: Flow<Unit> get() = seaDex.get().arrived
 
     override fun nowFor(title: TitleRef): StreamRules {
-        val rules = now()
+        val rules = now().let { it.copy(titles = titleNames.get().of(title)?.heardBy(it.listensTo, title.originalLanguage)) }
         if (!rules.usesSeaDex) return rules
         val lookup = seaDex.get()
         lookup.ask(title)

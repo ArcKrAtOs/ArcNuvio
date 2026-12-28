@@ -1,7 +1,9 @@
 package com.nuvio.tv.core.tmdb
 
+import com.nuvio.tv.domain.model.ScoreSource
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.data.trailer.TrailerRegions
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbCastMember
@@ -37,6 +39,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
@@ -62,7 +66,9 @@ class TmdbMetadataService(
     private val homeAgeRatingCache = ConcurrentHashMap<String, String>()
     private val homeHeroCache = ConcurrentHashMap<String, TmdbEnrichment>()
     private val homeHeroInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
-    private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
+    private val enrichmentCache = RecentMap<String, TmdbEnrichment>(ENRICHMENTS_KEPT, ENRICHMENT_PEOPLE_KEPT) {
+        it.castMembers.size
+    }
     private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
@@ -76,7 +82,23 @@ class TmdbMetadataService(
     /** The original title from an enrichment that is already in memory; TMDB is not asked. */
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
         val prefix = "$tmdbId:${contentType.name}:"
-        return enrichmentCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value?.originalTitle
+        return enrichmentCache.firstOrNull { it.startsWith(prefix) }?.originalTitle
+    }
+
+    /** The names of a title from answers that are already in memory; TMDB is not asked. */
+    fun cachedTitles(tmdbId: String, type: String): CachedTitles? {
+        val prefixes = if (tmdbDetailsType(type) == ContentType.MOVIE) listOf("$tmdbId:${ContentType.MOVIE.name}:")
+            else listOf("$tmdbId:${ContentType.SERIES.name}:", "$tmdbId:${ContentType.TV.name}:")
+        fun ofTitle(key: String) = prefixes.any(key::startsWith)
+        val full = enrichmentCache.firstOrNull(::ofTitle)
+        val hero = homeHeroCache.entries.firstOrNull { ofTitle(it.key) }?.value
+        val found = listOfNotNull(full, hero)
+        if (found.isEmpty()) return null
+        return CachedTitles(
+            names = found.flatMap { listOfNotNull(it.localizedTitle, it.originalTitle) + it.alternativeTitles },
+            originalKnown = found.any { !it.originalTitle.isNullOrBlank() },
+            othersKnown = full?.alternativeTitles.orEmpty().isNotEmpty()
+        )
     }
 
     /** Home's core result never waits on credits, trailers, alternative titles or other addons.
@@ -184,14 +206,19 @@ class TmdbMetadataService(
                 onHeroReady?.invoke(it.heroContent())
                 return@withContext it
             }
-            enrichmentInFlight[cacheKey]?.let {
-                return@withContext it.await()?.also { ready -> onHeroReady?.invoke(ready.heroContent()) }
-            }
-
             val numericId = tmdbId.toIntOrNull() ?: return@withContext null
             val requestDeferred = CompletableDeferred<TmdbEnrichment?>()
-            enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred)?.let { existing ->
-                return@withContext existing.await()?.also { ready -> onHeroReady?.invoke(ready.heroContent()) }
+            while (true) {
+                val existing = enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred) ?: break
+                val shared = try {
+                    existing.await()
+                } catch (e: CancellationException) {
+                    // Only the one who asked was stopped, such as Home when focus moved on: ask again here.
+                    currentCoroutineContext().ensureActive()
+                    enrichmentInFlight.remove(cacheKey, existing)
+                    continue
+                }
+                return@withContext shared?.also { ready -> onHeroReady?.invoke(ready.heroContent()) }
             }
             val tmdbType = when (contentType) {
                 ContentType.SERIES, ContentType.TV -> "tv"
@@ -618,7 +645,8 @@ class TmdbMetadataService(
                     originalTitle = originalTitle,
                     alternativeTitles = altTitles,
                     trailers = trailers,
-                    seasonPosters = seasonPosters
+                    seasonPosters = seasonPosters,
+                    seasonNumbers = tmdbSeasonNumbers(details?.seasons)
                 )
                 enrichmentCache[cacheKey] = enrichment
                 requestDeferred.complete(enrichment)
@@ -703,19 +731,19 @@ class TmdbMetadataService(
     ): List<MetaTrailer> {
         val localizedResults = when (tmdbType) {
             "tv" -> runCatching {
-                tmdbApi.getTvVideos(tmdbId, TMDB_API_KEY, preferredLanguage).body()?.results.orEmpty()
+                tmdbApi.getTvVideos(tmdbId, TMDB_API_KEY, preferredLanguage, TrailerRegions.asked(preferredLanguage)).body()?.results.orEmpty()
             }.getOrElse {
                 Log.w(TAG, "Failed to fetch localized TV trailers for $tmdbId: ${it.message}")
                 emptyList()
             }
 
             else -> runCatching {
-                tmdbApi.getMovieVideos(tmdbId, TMDB_API_KEY, preferredLanguage).body()?.results.orEmpty()
+                tmdbApi.getMovieVideos(tmdbId, TMDB_API_KEY, preferredLanguage, TrailerRegions.asked(preferredLanguage)).body()?.results.orEmpty()
             }.getOrElse {
                 Log.w(TAG, "Failed to fetch localized movie trailers for $tmdbId: ${it.message}")
                 emptyList()
             }
-        }
+        }.let { TrailerRegions.forList(it, preferredLanguage) }
 
         val mergedResults = if (
             localizedResults.isNotEmpty() ||
@@ -953,6 +981,7 @@ class TmdbMetadataService(
                             description = rec.overview?.takeIf { it.isNotBlank() },
                             releaseInfo = releaseInfo,
                             imdbRating = rec.voteAverage?.toFloat(),
+                            scoreSource = ScoreSource.TMDB,
                             genres = emptyList(),
                             landscapePoster = backdrop,
                             rawPosterUrl = fallbackPoster
@@ -1051,6 +1080,7 @@ class TmdbMetadataService(
                             description = part.overview?.takeIf { it.isNotBlank() },
                             releaseInfo = releaseInfo,
                             imdbRating = part.voteAverage?.toFloat(),
+                            scoreSource = ScoreSource.TMDB,
                             genres = emptyList(),
                             landscapePoster = backdrop,
                             rawPosterUrl = fallbackPoster
@@ -1335,6 +1365,7 @@ class TmdbMetadataService(
             description = result.overview?.takeIf { it.isNotBlank() },
             releaseInfo = releaseInfo,
             imdbRating = result.voteAverage?.toFloat(),
+            scoreSource = ScoreSource.TMDB,
             genres = emptyList()
         )
     }
@@ -1667,6 +1698,7 @@ class TmdbMetadataService(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     imdbRating = credit.voteAverage?.toFloat(),
+                    scoreSource = ScoreSource.TMDB,
                     genres = emptyList(),
                     voteCount = credit.voteCount
                 )
@@ -1702,6 +1734,7 @@ class TmdbMetadataService(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     imdbRating = credit.voteAverage?.toFloat(),
+                    scoreSource = ScoreSource.TMDB,
                     genres = emptyList(),
                     voteCount = credit.voteCount
                 )
@@ -1737,6 +1770,7 @@ class TmdbMetadataService(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     imdbRating = credit.voteAverage?.toFloat(),
+                    scoreSource = ScoreSource.TMDB,
                     genres = emptyList(),
                     voteCount = credit.voteCount
                 )
@@ -1772,6 +1806,7 @@ class TmdbMetadataService(
                     description = credit.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = year,
                     imdbRating = credit.voteAverage?.toFloat(),
+                    scoreSource = ScoreSource.TMDB,
                     genres = emptyList(),
                     voteCount = credit.voteCount
                 )
@@ -1869,6 +1904,8 @@ data class TmdbMovieCollection(
     val items: List<MetaPreview>
 )
 
+data class CachedTitles(val names: List<String>, val originalKnown: Boolean, val othersKnown: Boolean)
+
 data class TmdbEnrichment(
     val localizedTitle: String?,
     val description: String?,
@@ -1895,8 +1932,13 @@ data class TmdbEnrichment(
     val originalTitle: String? = null,
     val alternativeTitles: List<String> = emptyList(),
     val trailers: List<MetaTrailer> = emptyList(),
-    val seasonPosters: Map<Int, String> = emptyMap()
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    val seasonNumbers: List<Int> = emptyList()
 )
+
+/** The seasons that have episodes, specials included. */
+internal fun tmdbSeasonNumbers(seasons: List<TmdbSeasonSummary>?): List<Int> =
+    seasons.orEmpty().filter { it.episodeCount != 0 }.mapNotNull { it.seasonNumber }.distinct().sorted()
 
 /** Season posters as the series details list them, so the season tabs need no request per season. */
 internal fun tmdbSeasonPosters(seasons: List<TmdbSeasonSummary>?): Map<Int, String> =

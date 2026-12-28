@@ -5,6 +5,18 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.dialogButtons
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nuvio.tv.ui.components.PageDialog
+import com.nuvio.tv.ui.v2.appearance.PureBlackLook
+import com.nuvio.tv.ui.light.movingWidth
+import com.nuvio.tv.ui.light.movingHeight
 import com.nuvio.tv.ui.v2.components.arcControl
 import com.nuvio.tv.core.player.thumbnail.handsPlayerBackOnRestart
 import com.nuvio.tv.core.player.thumbnail.isThumbnailSource
@@ -30,6 +42,7 @@ import kotlinx.coroutines.delay
 
 import com.nuvio.tv.ui.components.NuvioNoticePill
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.smallText
 import com.nuvio.tv.ui.theme.accentBrush
 
 import android.os.SystemClock
@@ -135,6 +148,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.annotation.RawRes
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -169,7 +183,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -179,14 +192,14 @@ import androidx.media3.common.Tracks
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Button
+import com.nuvio.tv.ui.light.ButtonDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
+import com.nuvio.tv.ui.light.IconButton
+import com.nuvio.tv.ui.light.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.rememberAsyncImagePainter
@@ -238,6 +251,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.nuvio.tv.ui.v2.components.arcSurface
 import com.nuvio.tv.ui.v2.components.SurfaceKind
+import com.nuvio.tv.ui.v2.components.seekBarShade
 
 private const val PLAYER_CONTROLS_FADE_DURATION_MS = 200
 
@@ -293,6 +307,19 @@ fun PlayerScreen(
     onCurrentVideoIdChanged: (String?) -> Unit = {}
 ) {
     com.nuvio.tv.ui.v2.components.ObsidianGlass.MarkPlayer()
+    val syncTestClip = remember { com.nuvio.tv.core.synctest.SyncTest.clipAt(viewModel.controller.initialStreamUrl) }
+    if (syncTestClip != null) {
+        SyncTestScreen(viewModel, syncTestClip) {
+            com.nuvio.tv.core.synctest.SyncTest.finished()
+            onBackPress(null, null, null, false, false)
+        }
+        return
+    }
+    // Back from a page a link opened over the test: the test is over, so its page goes too.
+    if (remember { com.nuvio.tv.core.synctest.SyncTest.isClip(viewModel.controller.initialStreamUrl) }) {
+        LaunchedEffect(Unit) { onBackPress(null, null, null, false, false) }
+        return
+    }
     val savedUiState by viewModel.uiState.collectAsState()
     val isV2 = LocalV2Appearance.current != null
     val uiState = remember(savedUiState, isV2) {
@@ -310,7 +337,10 @@ fun PlayerScreen(
         viewModel.playbackTimeline.map { PlaybackTimelineState(duration = it.duration, isLive = it.isLive) }.distinctUntilChanged()
     }.collectAsState(initial = PlaybackTimelineState())
     val customAvailable = playerControlAvailability(uiState, controlsTimeline, nativeVideoSelected,
-        viewModel.exoPlayer?.isTunnelingEnabled == true)
+        viewModel.exoPlayer?.isTunnelingEnabled == true,
+        canWatchElsewhere = remember(uiState.currentStreamUrl, uiState.showLoadingOverlay, controlsTimeline, partyState.isActive, partyState.role) {
+            viewModel.controller.canWatchElsewhere()
+        })
     val customHasTimeline = !controlsTimeline.isLive && controlsTimeline.duration > 0L
     com.nuvio.tv.ui.v2.components.PauseFrostEffect(
         paused = !uiState.isPlaying && !uiState.isBuffering && !uiState.isExoBufferingWithPlayIntent &&
@@ -973,30 +1003,7 @@ fun PlayerScreen(
             com.nuvio.tv.core.player.FrameRateUtils.restoreOriginalDisplayMode(activity)
         }
     }
-    // Restore original display mode when leaving the player
-    val currentFrameRateMatchingMode by rememberUpdatedState(uiState.frameRateMatchingMode)
-    DisposableEffect(activity) {
-        onDispose {
-            if (activity != null) {
-                if (currentFrameRateMatchingMode == com.nuvio.tv.data.local.FrameRateMatchingMode.START_STOP ||
-                    com.nuvio.tv.core.player.FrameRateUtils.switchedToOtherSize
-                ) {
-                    com.nuvio.tv.core.player.PlayerExitSlot.shared.afterRelease {
-                        com.nuvio.tv.core.player.FrameRateUtils.restoreOriginalDisplayModeAfterVideoRelease(activity)
-                    }
-                } else {
-                    com.nuvio.tv.core.player.FrameRateUtils.cleanupDisplayListener()
-                    com.nuvio.tv.core.player.FrameRateUtils.clearOriginalDisplayMode()
-                }
-            }
-        }
-    }
-    // The release held after Back runs once the screen returned to is up (the fade between screens has ended).
-    DisposableEffect(Unit) {
-        onDispose {
-            com.nuvio.tv.core.player.PlayerExitSlot.shared.runSoon(com.nuvio.tv.core.player.PlayerExitSlot.BY_SCREEN)
-        }
-    }
+    PlayerDisplayModeExitEffect(activity, uiState.frameRateMatchingMode)
 
     var seenPauseFocus by remember { mutableStateOf(uiState.pauseFocusRequest) }
     val keyPresses = remember { intArrayOf(0) }
@@ -1930,29 +1937,29 @@ fun PlayerScreen(
         }
         val dimHdr = uiState.dimHdrOverlays && (if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) mpvHdr else uiState.isHdrVideo)
         // Video Player
-        val postPlayRecommendationPlayerWidth by animateFloatAsState(
+        val postPlayRecommendationPlayerWidth = animateFloatAsState(
             targetValue = if (postPlayRecommendationState.isVisible) 0.32f else 1f,
             animationSpec = tween(durationMillis = POST_PLAY_RECOMMENDATION_TRANSITION_MS),
             label = "postPlayRecommendationPlayerWidth"
         )
-        val postPlayRecommendationPlayerPadding by animateDpAsState(
+        val postPlayRecommendationPlayerPadding = animateDpAsState(
             targetValue = if (postPlayRecommendationState.isVisible) NuvioTheme.spacing.xxl else 0.dp,
             animationSpec = tween(durationMillis = POST_PLAY_RECOMMENDATION_TRANSITION_MS),
             label = "postPlayRecommendationPlayerPadding"
         )
-        val postPlayRecommendationPlayerCornerRadius by animateDpAsState(
+        val postPlayRecommendationPlayerCornerRadius = animateDpAsState(
             targetValue = if (postPlayRecommendationState.isVisible) 12.dp else 0.dp,
             animationSpec = tween(durationMillis = POST_PLAY_RECOMMENDATION_TRANSITION_MS),
             label = "postPlayRecommendationPlayerCornerRadius"
         )
-        val postPlayRecommendationPlayerBorderAlpha by animateFloatAsState(
+        val postPlayRecommendationPlayerBorderAlpha = animateFloatAsState(
             targetValue = if (postPlayRecommendationState.isVisible) 0.2f else 0f,
             animationSpec = tween(durationMillis = POST_PLAY_RECOMMENDATION_TRANSITION_MS),
             label = "postPlayRecommendationPlayerBorderAlpha"
         )
-        val playerSurfaceShape = RoundedCornerShape(postPlayRecommendationPlayerCornerRadius)
-        val playerSurfaceIsFullscreen = !postPlayRecommendationState.isVisible &&
-            postPlayRecommendationPlayerWidth >= 0.999f
+        val postPlayRecommendationPlayerAtFullWidth by remember { derivedStateOf { postPlayRecommendationPlayerWidth.value >= 0.999f } }
+        val playerSurfaceIsFullscreen = !postPlayRecommendationState.isVisible && postPlayRecommendationPlayerAtFullWidth
+        val playerSurfaceLook = com.nuvio.tv.ui.v2.components.arcLook()
         var subtitleControlsClearancePx by remember { mutableFloatStateOf(0f) }
         var progressBarSubtitleClearancePx by remember { mutableFloatStateOf(0f) }
         var controlsTitleLeftPx by remember { mutableFloatStateOf(0f) }
@@ -2035,22 +2042,30 @@ fun PlayerScreen(
         val fallbackSubtitleLiftPx = with(LocalDensity.current) { SUBTITLE_CONTROLS_LIFT.toPx() }
         val playerSurfaceModifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(end = postPlayRecommendationPlayerPadding, top = postPlayRecommendationPlayerPadding)
-            .fillMaxWidth(postPlayRecommendationPlayerWidth)
-            .aspectRatio(16f / 9f)
-            .clip(playerSurfaceShape)
-            .border(
-                BorderStroke(
-                    1.dp,
-                    if (postPlayRecommendationPlayerBorderAlpha == 0f) Color.Transparent
-                    else com.nuvio.tv.ui.v2.components.arcControlLine(Color.White.copy(alpha = postPlayRecommendationPlayerBorderAlpha))
-                ),
-                playerSurfaceShape
-            )
+            .postPlayPlace({ postPlayRecommendationPlayerWidth.value }, { postPlayRecommendationPlayerPadding.value })
+            .graphicsLayer {
+                shape = RoundedCornerShape(postPlayRecommendationPlayerCornerRadius.value)
+                clip = true
+            }
+            .drawWithContent {
+                drawContent()
+                val alpha = postPlayRecommendationPlayerBorderAlpha.value
+                if (alpha > 0f) {
+                    val line = 1.dp.toPx()
+                    val corner = (postPlayRecommendationPlayerCornerRadius.value.toPx() - line / 2).coerceAtLeast(0f)
+                    drawRoundRect(
+                        color = if (playerSurfaceLook == com.nuvio.tv.ui.v2.components.ArcLook.PURE_BLACK) PureBlackLook.Line else Color.White.copy(alpha = alpha),
+                        topLeft = Offset(line / 2, line / 2),
+                        size = Size(size.width - line, size.height - line),
+                        cornerRadius = CornerRadius(corner),
+                        style = Stroke(line)
+                    )
+                }
+            }
             // Full screen, the player's own black (or the transparent letterbox) is already under the video.
             .then(if (playerSurfaceIsFullscreen) Modifier else Modifier.background(Color.Black))
             .zIndex(
-                if (postPlayRecommendationState.isVisible || postPlayRecommendationPlayerWidth < 0.999f) {
+                if (postPlayRecommendationState.isVisible || !postPlayRecommendationPlayerAtFullWidth) {
                     2.2f
                 } else {
                     0f
@@ -2108,7 +2123,8 @@ fun PlayerScreen(
                         subtitleStyle = uiState.effectiveSubtitleStyle,
                         subtitleLiftPx = subtitleLiftPx,
                         subtitleTrackKey = subtitleTrackKey,
-                        onSubtitleTextMetricsChanged = { subtitleTextMetrics = it },
+                        fillsScreen = playerSurfaceIsFullscreen,
+                        onSubtitleTextMetricsChanged = { if (playerSurfaceIsFullscreen) subtitleTextMetrics = it },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -2131,8 +2147,9 @@ fun PlayerScreen(
                                 subtitleStyle = uiState.effectiveSubtitleStyle,
                                 dimAssOnHdr = uiState.isEditingHdrSubtitleStyle,
                                 subtitleLiftPx = subtitleLiftPx,
+                                fillsScreen = playerSurfaceIsFullscreen,
                                 onBindSubtitleView = viewModel::bindExoSubtitleView,
-                                onSubtitleTextMetricsChanged = { subtitleTextMetrics = it },
+                                onSubtitleTextMetricsChanged = { if (playerSurfaceIsFullscreen) subtitleTextMetrics = it },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -2200,14 +2217,16 @@ fun PlayerScreen(
 
         // Keep recommendation trailers and the small video window outside the UI dim layer.
         // Controls remain above that window, preserving the existing overlay ordering.
+        val certificateQuestion = uiState.certificateQuestion.matching(uiState.error)
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
             LoadingOverlay(
-                visible = (uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay) &&
-                    uiState.error == null && !postPlayRecommendationState.isVisible,
+                visible = !postPlayRecommendationState.isVisible &&
+                    if (uiState.error == null) uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay
+                    else certificateQuestion?.beforePicture == true && uiState.loadingOverlayEnabled,
                 backdropUrl = uiState.backdrop,
                 logoUrl = uiState.logo,
                 title = uiState.title,
-                message = if (uiState.isEpisodeAutoPlaySearching) {
+                message = if (certificateQuestion != null) null else if (uiState.isEpisodeAutoPlaySearching) {
                     stringResource(R.string.stream_finding_source).takeIf { uiState.showPlayerLoadingStatus }
                 } else {
                     uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
@@ -2227,7 +2246,7 @@ fun PlayerScreen(
                 filename = viewModel.currentFilename.takeIf {
                     uiState.showPlayerLoadingSource && !uiState.isEpisodeAutoPlaySearching
                 },
-                progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching },
+                progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching || certificateQuestion != null },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f)
@@ -2404,7 +2423,8 @@ fun PlayerScreen(
                     .zIndex(2.7f)
             )
 
-            SeekThumbnailOverlayHost(uiState = uiState, viewModel = viewModel, modifier = Modifier.zIndex(2.65f))
+            SeekThumbnailOverlayHost(uiState = uiState, viewModel = viewModel,
+                barShown = playerControlsVisible || seekOverlayVisible, modifier = Modifier.zIndex(2.65f))
             if (!prepareVisible) {
                 SeekThumbnailProgressHint(
                     uiState = uiState,
@@ -2421,7 +2441,7 @@ fun PlayerScreen(
                     uiState.showStreamInfoOverlay || uiState.showSubtitleDelayOverlay || uiState.showSubtitleTimingDialog
                 )
             val statsCorner = uiState.statsPanelCorner
-            val subtitlesShown = uiState.selectedSubtitleTrackIndex >= 0 || uiState.selectedAddonSubtitle != null
+            val subtitlesShown = uiState.subtitlesOn
             val statsBottomClearPx = if (statsCorner.isTop) {
                 0f
             } else {
@@ -2510,10 +2530,16 @@ fun PlayerScreen(
             )
 
             // Error state
-            if (uiState.error != null) {
+            if (certificateQuestion != null) {
+                CertificateQuestionDialog(
+                    certificateQuestion,
+                    onAnswer = { viewModel.onEvent(PlayerEvent.OnAnswerCertificateQuestion(certificateQuestion, it)) }
+                )
+            } else if (uiState.error != null) {
                 val errorCard = uiState.errorCard.matching(uiState.error)
+                val errorText = uiState.error!!
                 ErrorOverlay(
-                    message = uiState.error!!,
+                    message = if (errorCard != null) errorText else remember(errorText, context) { plainPlayerError(context, errorText) },
                     title = errorCard?.title,
                     facts = errorCard?.facts,
                     onOtherSources = if (errorCard != null && !uiState.isLive) {
@@ -2637,7 +2663,10 @@ fun PlayerScreen(
                 onSkip = { viewModel.onEvent(PlayerEvent.OnSkipIntro) },
                 onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissSkipIntro) },
                 onVisibilityChanged = { skipButtonActuallyVisible = it },
-                onFocused = { viewModel.scheduleHideControls() },
+                onFocused = {
+                    viewModel.dropPausedThumbnail()
+                    viewModel.scheduleHideControls()
+                },
                 focusRequester = skipIntroFocusRequester,
                 downFocusRequester = if (uiState.showControls) progressBarFocusRequester else null,
                 upFocusRequester = if (uiState.showSubtitleDelayOverlay || uiState.showSubtitleTimingDialog) {
@@ -2665,6 +2694,7 @@ fun PlayerScreen(
                     .startAndBottomPadding(NuvioTheme.spacing.xxl, skipButtonBottomPadding)
                     .zIndex(2.1f)
                     .reportSubtitleClearance(subtitleClearanceGapPx) { skipClearancePx.floatValue = it }
+                    .hideUnderSeekThumbnails()
             )
             PostPlayOverlay(
                 mode = postPlayOverlayMode,
@@ -2700,6 +2730,8 @@ fun PlayerScreen(
                     onKeep = { viewModel.onEvent(PlayerEvent.OnQmsHintKeep) }
                 )
             }
+
+            WatchElsewhereHost(viewModel.controller)
 
             DisplayModeOverlay(
                 info = uiState.displayModeInfo,
@@ -3293,7 +3325,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun MpvPlayerSurface(
+internal fun MpvPlayerSurface(
     viewModel: PlayerViewModel,
     isPlaying: Boolean,
     isBuffering: Boolean,
@@ -3301,6 +3333,7 @@ private fun MpvPlayerSurface(
     subtitleStyle: SubtitleStyleSettings,
     subtitleLiftPx: Float,
     subtitleTrackKey: Any?,
+    fillsScreen: Boolean,
     onSubtitleTextMetricsChanged: (SubtitleTextMetrics?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -3360,7 +3393,8 @@ private fun MpvPlayerSurface(
         mpvView.applySubtitleStyle(subtitleStyle)
     }
 
-    LaunchedEffect(mpvView, subtitleStyle, subtitleTrackKey) {
+    LaunchedEffect(mpvView, subtitleStyle, subtitleTrackKey, fillsScreen) {
+        if (!fillsScreen) return@LaunchedEffect
         latestMetricsCallback(mpvView.refreshSubtitleTextMetrics(subtitleStyle))
         delay(MPV_TRACK_SWITCH_RESTYLE_MS)
         latestMetricsCallback(mpvView.refreshSubtitleTextMetrics(subtitleStyle))
@@ -3368,7 +3402,7 @@ private fun MpvPlayerSurface(
 }
 
 @Composable
-private fun ExoPlayerSurface(
+internal fun ExoPlayerSurface(
     player: ExoPlayer,
     controller: PlayerRuntimeController,
     isPlaying: Boolean,
@@ -3383,6 +3417,7 @@ private fun ExoPlayerSurface(
     subtitleStyle: SubtitleStyleSettings,
     dimAssOnHdr: Boolean,
     subtitleLiftPx: Float,
+    fillsScreen: Boolean,
     onBindSubtitleView: (androidx.media3.ui.SubtitleView?) -> Unit = {},
     onSubtitleTextMetricsChanged: (SubtitleTextMetrics?) -> Unit = {},
     modifier: Modifier = Modifier
@@ -3583,6 +3618,10 @@ private fun ExoPlayerSurface(
         onDispose {
             playerView.setTag(R.id.player_view_subtitle_metrics_callback_tag, null)
         }
+    }
+
+    LaunchedEffect(playerView, fillsScreen) {
+        if (fillsScreen) playerView.reportSubtitleTextMetrics()
     }
 
     LaunchedEffect(playerView, subtitleStyle, subtitleLiftPx, dimAssOnHdr) {
@@ -4183,6 +4222,7 @@ private fun PlayerControlsOverlay(
                 aspect = onToggleAspectRatio, engine = requestEngineSwitch, report = onReportPlaybackIssue,
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
+                watchElsewhere = { viewModel.controller.openWatchElsewhere() },
                 party = { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) },
                 usenetMonitor = onToggleUsenetMonitor,
                 usenetMonitorActive = usenetMonitorActive), reportCodeVisible,
@@ -4201,6 +4241,7 @@ private fun PlayerControlsOverlay(
                 aspect = onToggleAspectRatio, engine = requestEngineSwitch, report = onReportPlaybackIssue,
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
+                watchElsewhere = { viewModel.controller.openWatchElsewhere() },
                 discTitles = onShowDiscTitles,
                 usenetMonitor = onToggleUsenetMonitor,
                 usenetMonitorActive = usenetMonitorActive
@@ -4664,7 +4705,7 @@ private fun EngineSwitchConfirmDialog(
         title = stringResource(R.string.player_engine_switch_title, targetEngine),
         subtitle = stringResource(R.string.player_engine_switch_message)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+        Row(modifier = Modifier.dialogButtons(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
             DialogButton(
                 text = stringResource(R.string.action_switch),
                 onClick = onConfirm,
@@ -4727,13 +4768,15 @@ internal fun PlayerControlsProgressBarHost(
 }
 
 @Composable
-internal fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
+internal fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel, underMenu: Boolean = false) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
     val shownPosition = if (ScrubGlide.active) ScrubGlide.positionMs else playbackTimeline.currentPosition
     val remainingMs = (playbackTimeline.duration - shownPosition).coerceAtLeast(0L)
+    // The smoked menu lies over this row and would let the times show through its text.
+    val shown = animateFloatAsState(if (underMenu) 0f else 1f, tween(150), label = "timesUnderMenu")
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = shown.value },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -4810,7 +4853,7 @@ internal fun PillControlButton(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier
-            .nuvioControlSurface(RoundedCornerShape(50))
+            .nuvioControlSurface(RoundedCornerShape(50), overFilm = true)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(
                 if (upFocusRequester != null) Modifier.focusProperties { up = upFocusRequester }
@@ -4875,7 +4918,7 @@ internal fun ControlButton(
         enabled = enabled,
         modifier = modifier
             .size(NuvioTheme.spacing.xxxl)
-            .then(with(com.nuvio.tv.ui.v2.components.ObsidianGlass) { Modifier.originalButtonRing(CircleShape) })
+            .then(with(com.nuvio.tv.ui.v2.components.ObsidianGlass) { Modifier.originalButtonRing(CircleShape, focusedScale = if (enabled) 1.1f else 1f) })
             .then(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester)
                 else Modifier
@@ -4947,6 +4990,16 @@ internal fun ControlButton(
     }
 }
 
+/** The film's place while it makes room for what to watch next: 16:9, against the top end corner, measured without rebuilding. */
+private fun Modifier.postPlayPlace(width: () -> Float, gap: () -> Dp): Modifier = layout { measurable, constraints ->
+    val edge = gap().roundToPx()
+    val wide = ((constraints.maxWidth - edge) * width()).roundToInt()
+    val high = (wide / (16f / 9f)).roundToInt()
+    val room = high.coerceAtMost(constraints.maxHeight - edge)
+    val film = measurable.measure(Constraints.fixed(wide, high))
+    layout(wide + edge, room + edge) { film.placeRelative(0, edge + (room - high) / 2) }
+}
+
 @Composable
 private fun ProgressBar(
     currentPosition: Long,
@@ -4974,20 +5027,20 @@ private fun ProgressBar(
     val progress = geometry.played
     val bufferedProgress = geometry.buffered
     // A glide moves every frame on its own; a tap or the landing after a glide eases in.
-    val animatedPreview by animateFloatAsState(
+    val easedPreview = animateFloatAsState(
         targetValue = geometry.preview,
         animationSpec = if (gliding) snap() else tween(150, easing = FastOutSlowInEasing),
         label = "seekPreview"
     )
-    val previewFraction = if (gliding) geometry.preview else animatedPreview
+    val previewFraction = { if (gliding) geometry.preview else easedPreview.value }
     val seekBarLabel = stringResource(R.string.cd_seek_bar)
 
-    val animatedProgress by animateFloatAsState(
+    val animatedProgress = animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(100),
         label = "progress"
     )
-    val animatedBufferedProgress by animateFloatAsState(
+    val animatedBufferedProgress = animateFloatAsState(
         targetValue = bufferedProgress,
         animationSpec = tween(100),
         label = "bufferedProgress"
@@ -5097,7 +5150,7 @@ private fun ProgressBar(
             }
     ) {
         val trackWidth = maxWidth
-        val trackHeight by animateDpAsState(
+        val trackHeight = animateDpAsState(
             targetValue = if (isFocused) 8.dp else 4.dp,
             animationSpec = tween(160),
             label = "trackHeight"
@@ -5106,13 +5159,13 @@ private fun ProgressBar(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .height(trackHeight)
+                .movingHeight { trackHeight.value }
                 .clip(RoundedCornerShape(50))
                 .background(Color.White.copy(alpha = if (isFocused) 0.24f else 0.18f))
                 // Neutral buffer tint remains distinct from both the dim track and themed played fill.
                 .playerProgressFill(
-                    progress = { animatedProgress },
-                    bufferedProgress = { animatedBufferedProgress },
+                    progress = { animatedProgress.value },
+                    bufferedProgress = { animatedBufferedProgress.value },
                     bufferedColor = Color.White,
                     playedBrush = v2ProgressBrush
                 )
@@ -5120,12 +5173,12 @@ private fun ProgressBar(
         ) {
         // A lighter fill between playback and the seek cursor shows how far the seek goes.
         if (geometry.isPreviewing) {
-            val rewinding = previewFraction < animatedProgress
+            val rewinding by remember(gliding, geometry.preview) { derivedStateOf { previewFraction() < animatedProgress.value } }
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .offset(x = trackWidth * minOf(animatedProgress, previewFraction))
-                    .width(trackWidth * abs(previewFraction - animatedProgress))
+                    .offset { IntOffset((trackWidth * minOf(animatedProgress.value, previewFraction())).roundToPx(), 0) }
+                    .movingWidth { trackWidth * abs(previewFraction() - animatedProgress.value) }
                     .then(
                         if (rewinding) Modifier.background(Color.Black.copy(alpha = 0.45f))
                         else Modifier.background(v2ProgressBrush, alpha = 0.45f)
@@ -5141,7 +5194,7 @@ private fun ProgressBar(
                         val track = trackWidth.toPx()
                         val marker = markerSize.toPx()
                         IntOffset(
-                            (track * animatedProgress - marker / 2).coerceIn(0f, (track - marker).coerceAtLeast(0f)).roundToInt(),
+                            (track * animatedProgress.value - marker / 2).coerceIn(0f, (track - marker).coerceAtLeast(0f)).roundToInt(),
                             0
                         )
                     }
@@ -5155,7 +5208,7 @@ private fun ProgressBar(
                             val track = trackWidth.toPx()
                             val cursor = 12.dp.toPx()
                             IntOffset(
-                                (track * previewFraction - cursor / 2).coerceIn(0f, (track - cursor).coerceAtLeast(0f)).roundToInt(),
+                                (track * previewFraction() - cursor / 2).coerceIn(0f, (track - cursor).coerceAtLeast(0f)).roundToInt(),
                                 0
                             )
                         }
@@ -5179,6 +5232,7 @@ private fun SeekOverlay(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .seekBarShade()
             .padding(horizontal = NuvioTheme.spacing.xxl, vertical = NuvioTheme.spacing.xl)
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -5273,7 +5327,7 @@ private fun PlayerClockOverlay(
         Text(
             text = timeFormatter.format(Date(nowMs)),
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = PLAYER_CLOCK_FONT_SIZE,
+                fontSize = smallText(PLAYER_CLOCK_FONT_SIZE),
                 fontWeight = FontWeight.SemiBold,
                 shadow = clockShadow
             ),
@@ -5282,7 +5336,7 @@ private fun PlayerClockOverlay(
         Text(
             text = stringResource(R.string.player_ends_at, endTimeText),
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = PLAYER_ENDS_AT_FONT_SIZE,
+                fontSize = smallText(PLAYER_ENDS_AT_FONT_SIZE),
                 fontWeight = FontWeight.Medium,
                 shadow = clockShadow
             ),
@@ -5750,13 +5804,13 @@ private fun ErrorOverlay(
     val onSwitchMpvAction = onSwitchToMpv.takeIf { showSwitchToMpvAction }
     val buttons = buildList {
         if (onPlayWithoutAudio != null) {
-            add(ErrorOverlayButton("noaudio", stringResource(R.string.player_play_without_audio), onPlayWithoutAudio, primary = true))
+            add(ErrorOverlayButton("noaudio", stringResource(R.string.player_play_without_audio), onPlayWithoutAudio))
         }
         if (onOtherSources != null) {
-            add(ErrorOverlayButton("sources", stringResource(R.string.player_error_other_sources), onOtherSources, primary = onPlayWithoutAudio == null))
+            add(ErrorOverlayButton("sources", stringResource(R.string.player_error_other_sources), onOtherSources))
         }
         if (onSwitchMpvAction != null) {
-            add(ErrorOverlayButton("mpv", stringResource(R.string.player_switch_to_mpv), onSwitchMpvAction, primary = onPlayWithoutAudio == null && onOtherSources == null))
+            add(ErrorOverlayButton("mpv", stringResource(R.string.player_switch_to_mpv), onSwitchMpvAction))
         }
         if (showReportAction) {
             add(
@@ -5769,19 +5823,11 @@ private fun ErrorOverlay(
                         else -> stringResource(R.string.player_report_issue)
                     },
                     onClick = onReport,
-                    primary = false,
                     enabled = !reportStatus.isReportBusyOrDone
                 )
             )
         }
-        add(
-            ErrorOverlayButton(
-                "back",
-                stringResource(R.string.player_go_back),
-                onBack,
-                primary = onPlayWithoutAudio == null && onOtherSources == null && onSwitchMpvAction == null
-            )
-        )
+        add(ErrorOverlayButton("back", stringResource(R.string.player_go_back), onBack))
     }
     val buttonKeys = buttons.joinToString { it.key }
     val requesters = remember(buttonKeys) { buttons.map { FocusRequester() } }
@@ -5891,7 +5937,8 @@ private fun ErrorOverlay(
                     PlayerOverlayButton(
                         text = button.text,
                         onClick = button.onClick,
-                        primary = button.primary,
+                        // A filled button beside the highlighted one would look chosen too.
+                        primary = false,
                         enabled = button.enabled,
                         modifier = Modifier
                             .focusRequester(requesters[index])
@@ -5915,7 +5962,6 @@ private data class ErrorOverlayButton(
     val key: String,
     val text: String,
     val onClick: () -> Unit,
-    val primary: Boolean,
     val enabled: Boolean = true
 )
 
@@ -6023,7 +6069,7 @@ private fun SpeedSelectionDialog(
         }
         return
     }
-    Dialog(onDismissRequest = onDismiss) {
+    PageDialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .playerControlsBrightness(brightness)

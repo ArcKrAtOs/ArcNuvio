@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.yield
+import kotlin.math.abs
 
 private const val SUBTITLE_HASH_WAIT_MS = 1_500L
 
@@ -77,7 +78,10 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
         Log.d(PlayerRuntimeController.TAG, "subtitle file hash: ${if (result != null) "ready" else "none"}")
         if (result != null && hashedUrl == currentStreamUrl) {
             currentVideoHash = result.hash
-            if (currentVideoSize == null) currentVideoSize = result.fileSize
+            if (currentVideoSize == null) {
+                currentVideoSize = result.fileSize
+                sizeMeasuredUrl = hashedUrl
+            }
             val key = streamCacheKey
             if (key != null) {
                 val state = _uiState.value
@@ -1051,7 +1055,7 @@ internal fun PlayerRuntimeController.scheduleStartupWatchdog() {
         while (isActive) {
             delay(PlayerRuntimeController.STARTUP_WATCHDOG_TIMEOUT_MS)
             if (hasRenderedFirstFrame) return@launch
-            if (_uiState.value.errorCardBeforeSources != null) return@launch
+            if (_uiState.value.errorWaitsBehindSources) return@launch
             // The film waits on purpose while thumbnails are made before play; time it from when that screen closes.
             // A film let go for the screen opens again from scratch, so it gets the slow-server allowance.
             if (SeekThumbnails.prepareUi.value !is SeekThumbnails.PrepareUi.Hidden) {
@@ -1179,7 +1183,7 @@ internal fun PlayerRuntimeController.scheduleStartupWatchdog() {
                     lastBufferedAheadMs = bufferedAheadMs
                     val playbackThread = livePlayer.playbackLooper.thread
                     if (com.nuvio.tv.core.report.PlaybackRecorder.keepsEvents) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        runCatching {
+                        if (com.nuvio.tv.core.report.StackReadGuard.mayRead()) runCatching {
                             val loaders = StuckThreadNote.loaderThreads(Thread.getAllStackTraces())
                             val lines = loaders.map {
                                 StuckThreadNote.extendLine(elapsedMs, bytesSinceLastCheck, "loader", it)
@@ -1239,14 +1243,16 @@ internal fun PlayerRuntimeController.scheduleStartupWatchdog() {
             } else {
                 playbackThreadAnswers
             }
-            com.nuvio.tv.core.report.PlaybackRecorder.event(
-                com.nuvio.tv.core.report.RecorderEvent.STALL,
-                StuckThreadNote.line(
-                    reason = fireReason,
-                    threadAnswers = threadAnswersAtFire,
-                    stack = if (threadAnswersAtFire) null else runCatching { livePlayer.playbackLooper.thread.stackTrace }.getOrNull()
+            val stuckThread = if (threadAnswersAtFire) null else livePlayer.playbackLooper.thread
+            // Beside the check, which goes on at once: the look at memory takes a moment.
+            scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                val stack = stuckThread?.takeIf { com.nuvio.tv.core.report.StackReadGuard.mayRead() }
+                    ?.let { runCatching { it.stackTrace }.getOrNull() }
+                com.nuvio.tv.core.report.PlaybackRecorder.event(
+                    com.nuvio.tv.core.report.RecorderEvent.STALL,
+                    StuckThreadNote.line(reason = fireReason, threadAnswers = threadAnswersAtFire, stack = stack)
                 )
-            )
+            }
             finishStartSteps("startup_watchdog $fireReason", failed = true)
             val fireCard = withSendRule(watchdogErrorCard(fireReason, elapsedMs, livePlayer, bufferedAheadMs, threadAnswersAtFire))
             val fireMessage = fireCard?.message ?: when (fireReason) {
@@ -1347,32 +1353,24 @@ internal fun PlayerRuntimeController.retractStartupTimeoutErrorAfterFirstFrame()
 /** Tiny skip past the buffered edge to force Media3 to cancel the in-flight Range request. */
 private val STALL_WATCHDOG_SKIP_PAST_BUFFERED_MS = PlayerStallWatchdogPolicy.SKIP_PAST_BUFFERED_MS
 
-internal fun PlayerRuntimeController.retryCurrentStreamAfterFullBufferStall(fromPositionMs: Long, durationMs: Long) {
-    if (fromPositionMs > 0L) {
-        pendingResumeProgress = currentWatchProgress(
-            parentContentId = contentId.orEmpty(),
-            parentContentType = contentType.orEmpty(),
-            position = fromPositionMs,
-            duration = durationMs,
-            lastWatched = System.currentTimeMillis()
-        )
-    }
-    scheduleDeferredPlayerReinitialize(fromPositionMs = fromPositionMs)
-}
+/** What the stall watchdog treats as the viewer seeking: the playhead stands still while the player buffers. */
+private const val STALL_WATCHDOG_SEEK_MS = 1_000L
 
 /**
  * Re-seeks past the buffered edge when bufferedPosition stops advancing during buffering, or
- * rebuilds the player in place when the buffer is full and playback still does not start.
+ * rebuilds the player in place when the buffer is full and playback still does not go on.
  */
-internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: Boolean = false) {
+internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
     if (stallWatchdogJob?.isActive == true) return
     val player = _exoPlayer ?: return
     if (player.playbackState != Player.STATE_BUFFERING) return
 
     stallWatchdogJob = scope.launch {
         var lastBufferedPosition = player.bufferedPosition
+        var lastPlayheadMs = player.currentPosition
         var lastAdvanceAtMs = System.currentTimeMillis()
         var dataAheadWaitLogged = false
+        var outputHoldLogged = false
 
         while (isActive) {
             delay(PlayerRuntimeController.STALL_WATCHDOG_POLL_INTERVAL_MS)
@@ -1384,9 +1382,13 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: B
 
             val nowMs = System.currentTimeMillis()
             val bufferedNow = livePlayer.bufferedPosition
-            if (bufferedNow > lastBufferedPosition) {
-                // Real progress — reset the stall timer.
+            val playheadNow = livePlayer.currentPosition
+            // A live position also shifts by itself, as the window moves on.
+            val seeked = !livePlayer.isCurrentMediaItemLive && abs(playheadNow - lastPlayheadMs) > STALL_WATCHDOG_SEEK_MS
+            if (bufferedNow > lastBufferedPosition || seeked) {
+                // Real progress or a seek: the stall timer starts again.
                 lastBufferedPosition = bufferedNow
+                lastPlayheadMs = playheadNow
                 lastAdvanceAtMs = nowMs
                 continue
             }
@@ -1396,19 +1398,21 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: B
                 val decision = PlayerStallWatchdogPolicy.evaluate(
                     PlayerStallWatchdogPolicy.Input(
                         bufferedPositionMs = bufferedNow,
-                        playheadMs = livePlayer.currentPosition,
+                        playheadMs = playheadNow,
                         durationMs = livePlayer.duration,
                         stalledForMs = stalledForMs,
                         isInBackground = isInBackground,
+                        playWhenReady = livePlayer.playWhenReady,
                         isLoading = livePlayer.isLoading,
-                        isInitialLoad = isInitialLoad,
+                        isLive = livePlayer.isCurrentMediaItemLive,
+                        isInitialLoad = !hasRenderedFirstFrame,
                         lastRebuildPositionMs = stallRebuildPositionMs
                             .takeIf { stallRebuildStreamUrl == currentStreamUrl },
                     )
                 )
             ) {
                 PlayerStallWatchdogPolicy.Decision.ResetTimer -> {
-                    // No self-seek while in the background: the surface may be gone. The timer restarts on return.
+                    // Nothing is done in the background, where the surface may be gone, or while paused.
                     lastBufferedPosition = bufferedNow
                     lastAdvanceAtMs = nowMs
                 }
@@ -1462,29 +1466,90 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog(isInitialLoad: B
                     livePlayer.seekTo(decision.targetMs)
                     return@launch
                 }
-                is PlayerStallWatchdogPolicy.Decision.RebuildPlayer -> {
-                    val decoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName
-                    Log.w(
-                        PlayerRuntimeController.TAG,
-                        "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
-                            "(playhead=${decision.positionMs}, decoder=$decoderName); rebuilding the player"
-                    )
-                    stallRebuildStreamUrl = currentStreamUrl
-                    stallRebuildPositionMs = decision.positionMs
-                    retryCurrentStreamAfterFullBufferStall(decision.positionMs, livePlayer.duration)
-                    return@launch
-                }
+                is PlayerStallWatchdogPolicy.Decision.RebuildPlayer,
                 PlayerStallWatchdogPolicy.Decision.SkipAlreadyRebuilt -> {
-                    val decoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName
-                    Log.w(
-                        PlayerRuntimeController.TAG,
-                        "STALL_WATCHDOG: buffer full at $bufferedNow but still STATE_BUFFERING after ${stalledForMs}ms " +
-                            "(decoder=$decoderName); already rebuilt here, leaving the player alone"
+                    val undecoded = soundGoesOutUndecoded()
+                    val listedFormatsBefore = outputListedFormatsForUrl == currentStreamUrl
+                    val output = readSoundOutput(undecoded, listedFormatsBefore)
+                    if (_exoPlayer !== livePlayer || playerSession.isClosed) return@launch
+                    val outputDecision = AudioSinkStuckDetector.decide(
+                        outputReady = output.ready,
+                        recoveryRunning = playbackRecoveryJob?.isActive == true,
+                        tunneling = false,
+                        nowMs = android.os.SystemClock.elapsedRealtime(),
+                        lastOutputChangeMs = lastOutputChangeForTunnelMs
                     )
+                    if (outputDecision != AudioSinkStuckDetector.Decision.FIRE) {
+                        // The full wait starts again once the output is back.
+                        lastBufferedPosition = livePlayer.bufferedPosition
+                        lastPlayheadMs = livePlayer.currentPosition
+                        lastAdvanceAtMs = System.currentTimeMillis()
+                        if (!outputHoldLogged) {
+                            outputHoldLogged = true
+                            Log.i(
+                                PlayerRuntimeController.TAG,
+                                "STALL_WATCHDOG: buffer full at $bufferedNow, rebuild held " +
+                                    "decision=$outputDecision route=${output.routeKey}"
+                            )
+                        }
+                        continue
+                    }
+                    // Paused, sent to the background or moved while the output was read: look again on the next round.
+                    if (isInBackground || !livePlayer.playWhenReady ||
+                        livePlayer.playbackState != Player.STATE_BUFFERING ||
+                        abs(livePlayer.currentPosition - playheadNow) > STALL_WATCHDOG_SEEK_MS
+                    ) continue
+
+                    val stall = "full_buffer_stall positionMs=$playheadNow bufferedMs=$bufferedNow " +
+                        "stalledForMs=$stalledForMs decoder=${playbackAnalyticsDiagnostics.activeVideoDecoder}"
+                    val rebuild = decision is PlayerStallWatchdogPolicy.Decision.RebuildPlayer &&
+                        consumeAutoRecoveryBudget("full buffer stall")
+                    Log.w(PlayerRuntimeController.TAG, "STALL_WATCHDOG: $stall action=${if (rebuild) "rebuild" else "give_up"}")
+                    com.nuvio.tv.core.report.PlaybackRecorder.event(
+                        com.nuvio.tv.core.report.RecorderEvent.STALL,
+                        "$stall action=${if (rebuild) "rebuild" else "give_up"}"
+                    )
+                    if (rebuild) {
+                        stallRebuildStreamUrl = currentStreamUrl
+                        stallRebuildPositionMs = playheadNow
+                        RecoveryStepNote.record(RecoveryStepNote.SAME_LINK_REBUILD, "full_buffer_stall")
+                        scheduleOwnedPlaybackRecovery(
+                            positionMs = playheadNow,
+                            delayMs = 0L,
+                            // An output that never lists formats would never count as back.
+                            awaitOutputFor = if (undecoded && listedFormatsBefore) {
+                                PassthroughOutputReturn.encodingOf(livePlayer.audioFormat)
+                            } else {
+                                null
+                            }
+                        )
+                    } else {
+                        giveUpOnFullBufferStall(livePlayer)
+                    }
                     return@launch
                 }
             }
         }
+    }
+}
+
+/** The film stands still with a full buffer and a fresh player did not help: the next source, else the error screen. */
+private fun PlayerRuntimeController.giveUpOnFullBufferStall(player: Player) {
+    val message = context.getString(com.nuvio.tv.R.string.player_error_playback_fallback)
+    if (tryNextStream(message)) return
+    cancelNextEpisodeAutoPlayOnFatalError()
+    val positionMs = player.currentPosition.takeIf { it > 0L }
+    player.stop()
+    _uiState.update {
+        it.copy(
+            // "Retry" goes on from here.
+            pendingSeekPosition = positionMs,
+            error = message,
+            errorCard = null,
+            isBuffering = false,
+            showLoadingOverlay = false,
+            showPauseOverlay = false
+        )
     }
 }
 

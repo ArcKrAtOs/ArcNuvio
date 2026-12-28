@@ -162,7 +162,6 @@
     <string name="usenet_phone_none">Još nema.</string>
     <string name="usenet_phone_keep_secret">Sačuvano. Ostavite prazno da biste zadržali.</string>
     <string name="usenet_phone_saved">Sačuvano na TV-u.</string>
-    <string name="usenet_phone_link_expired">Ovaj link više ne važi. Ponovo skenirajte QR kod na TV-u.</string>
     <string name="usenet_phone_secret_needed">Ponovo unesite lozinku ili API ključ: sačuvani se koristi samo za server za koji je sačuvan.</string>
     <string name="usenet_phone_unavailable">TV nije mogao ovo da sačuva. Držite njegova Usenet podešavanja otvorena, na istom profilu, i pokušajte ponovo.</string>
     <string name="usenet_sources_save_error">Usenet izvore nije moguće učitati ni sačuvati. Proverite memoriju uređaja i pokušajte ponovo.</string>
@@ -250,7 +249,7 @@
     <string name="usenet_filter_excluded">Isključeno</string>
     <string name="usenet_filter_excluded_hint">Sakrij izdanja koja odgovaraju bilo kojoj izabranoj vrednosti.</string>
     <string name="usenet_filter_included">Uključeno</string>
-    <string name="usenet_filter_included_hint">Propusti poklapanja kroz ostale filtere kategorije, veličine i starosti. Provere lozinke, pravila profila i limit rezultata i dalje važe.</string>
+    <string name="usenet_filter_included_hint">Propusti poklapanja kroz ostale filtere kategorije, veličine i starosti. Provere lozinke, pravila profila sortiranja i limit rezultata i dalje važe.</string>
     <string name="usenet_filter_preferred">Željeno</string>
     <string name="usenet_filter_preferred_hint">Izaberite vrednosti koje se rangiraju prve, a zatim podesite njihov redosled prednosti.</string>
     <string name="usenet_filter_resolution">Rezolucija</string>

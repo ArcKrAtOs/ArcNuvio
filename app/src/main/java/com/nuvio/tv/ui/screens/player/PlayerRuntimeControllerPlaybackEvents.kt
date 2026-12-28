@@ -41,6 +41,8 @@ import com.nuvio.tv.data.repository.PlaybackIssuePlaybackSettingsInput
 import com.nuvio.tv.data.repository.PlaybackIssueReportInput
 import com.nuvio.tv.data.repository.PlaybackReportFacts
 import com.nuvio.tv.data.repository.SkipInterval
+import com.nuvio.tv.data.repository.reportFirstSubtitleLanguage
+import com.nuvio.tv.data.repository.reportSubtitleLanguage
 import com.nuvio.tv.domain.model.WatchProgress
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -232,7 +234,10 @@ internal fun PlayerRuntimeController.mpvSubtitleDelayMs(userDelayMs: Int): Int =
     userDelayMs + (streamSubtitleDelayUs.get() / 1000L).toInt()
 
 internal fun PlayerRuntimeController.skipActiveInterval(): Boolean {
-    return skipInterval(_uiState.value.activeSkipInterval ?: return false)
+    val interval = _uiState.value.activeSkipInterval ?: return false
+    // Otherwise the next Play goes to the jump that was still waiting.
+    finishSeekSettle(seek = false, reason = "skip")
+    return skipInterval(interval)
 }
 
 internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boolean {
@@ -256,15 +261,23 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     return true
 }
 
+/** Arc's own output never reports an audio track to the player, so it is asked as well. */
+private fun PlayerRuntimeController.soundLeavesUndecoded(): Boolean =
+    soundLeavesUndecoded(
+        androidPassthrough = isAudioOutputBypassing,
+        ownOutputActive = playbackSpeedAwareAudioSink?.isIecHbrActive() == true
+    )
+
 internal fun PlayerRuntimeController.applyAudioAmplification(db: Int) {
     val clampedDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
     // Gain is a PCM processor: during bitstream bypass it is
     // a silent no-op, so the control reports unavailable instead of offering a
     // dead slider. MPV always decodes, so bypass only applies on ExoPlayer.
+    // The processor keeps the value: the sound chain asks for it when decoded sound starts.
     val isAudioAmplificationAvailable =
-        isUsingMpvEngine() || (_exoPlayer != null && !isAudioOutputBypassing)
+        isUsingMpvEngine() || (_exoPlayer != null && !soundLeavesUndecoded())
     val wasActive = gainAudioProcessor.isProcessingEnabled()
-    gainAudioProcessor.setGainDb(if (isAudioAmplificationAvailable) clampedDb else AUDIO_AMPLIFICATION_MIN_DB)
+    gainAudioProcessor.setGainDb(clampedDb)
     onSoundProcessingChanged(wasActive)
 
     if (isUsingMpvEngine()) {
@@ -357,7 +370,13 @@ internal fun PlayerRuntimeController.setNightModeByHand(level: NightModeLevel) {
  * configuration picks the setting up.
  */
 private fun PlayerRuntimeController.onSoundProcessingChanged(wasActive: Boolean) {
-    if (wasActive || !gainAudioProcessor.isProcessingEnabled() || isUsingMpvEngine() || isAudioOutputBypassing) return
+    val rebuild = soundChainNeedsRebuild(
+        wasActive = wasActive,
+        active = gainAudioProcessor.isProcessingEnabled(),
+        isMpv = isUsingMpvEngine(),
+        leavesUndecoded = soundLeavesUndecoded()
+    )
+    if (!rebuild) return
     _exoPlayer?.let { reselectForAudioChange(it) }
 }
 
@@ -382,10 +401,10 @@ internal fun PlayerRuntimeController.updateAudioControlAvailability(
     val selectedTrack = audioTracks.getOrNull(selectedAudioIndex)
     // See applyAudioAmplification.
     val isAudioAmplificationAvailable =
-        isUsingMpvEngine() || (_exoPlayer != null && !isAudioOutputBypassing)
+        isUsingMpvEngine() || (_exoPlayer != null && !soundLeavesUndecoded())
     val dialogueBoostState = dialogueBoostState(
         isMpv = isUsingMpvEngine(),
-        isBypassing = _exoPlayer != null && isAudioOutputBypassing,
+        isBypassing = _exoPlayer != null && soundLeavesUndecoded(),
         trackChannels = selectedTrack?.channelCount ?: 0,
         ffmpegDownmixActive = ffmpegAudioRenderer?.isCenterMixActive() == true,
         pcmChannels = gainAudioProcessor.pcmChannelCount,
@@ -394,9 +413,7 @@ internal fun PlayerRuntimeController.updateAudioControlAvailability(
     val isCenterMixAvailable = dialogueBoostState == DialogueBoostState.AVAILABLE
     val clampedDb = _uiState.value.audioAmplificationDb
         .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
-    gainAudioProcessor.setGainDb(
-        if (isAudioAmplificationAvailable) clampedDb else AUDIO_AMPLIFICATION_MIN_DB
-    )
+    gainAudioProcessor.setGainDb(clampedDb)
     _uiState.update { state ->
         state.copy(
             isAudioAmplificationAvailable = isAudioAmplificationAvailable,
@@ -535,6 +552,16 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     if (playerDuration > lastKnownDuration) {
                         lastKnownDuration = playerDuration
                     }
+                    if (resumeStartToCheck > 0L && playerDuration > 0L && view.isPositionFromRequestedMedia()) {
+                        val start = resumeStartToCheck
+                        resumeStartToCheck = 0L
+                        if (PlayerStartPosition.pastTheEnd(start, playerDuration)) {
+                            Log.w(PlayerRuntimeController.TAG, "Start ${start}ms is past the end (${playerDuration}ms), starting from the beginning")
+                            endDetectionArmed = false
+                            mpvEofSeenClear = false
+                            view.seekToMs(0L)
+                        }
+                    }
                     val displayPosition = pendingPreviewSeekPosition ?: pos
                     val playingForWatchClock = playingNow && !cacheBuffering
                     val cacheAheadMs = (view.demuxerCacheDurationSec() * 1000.0).toLong()
@@ -563,7 +590,9 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     val eofNow = view.isEofReached()
                     if (!eofNow) mpvEofSeenClear = true
                     val mpvEofReached = mpvEofSeenClear && eofNow
-                    val naturalEnded = !view.isLiveStreamNow() && (nearEnd || mpvEofReached) && shouldTreatAsNaturalPlaybackCompletion(
+                    val cutShort = firstFrameReady && mpvEofReached && !view.isLiveStreamNow() && !_playbackTimeline.value.isLive &&
+                        mpvFilmCutShort(pos, effectiveDuration, linkRefused = mpvRefusals.film > 0)
+                    val naturalEnded = !cutShort && !view.isLiveStreamNow() && (nearEnd || mpvEofReached) && shouldTreatAsNaturalPlaybackCompletion(
                         hasRenderedFirstFrame = firstFrameReady,
                         hasFatalError = !_uiState.value.error.isNullOrBlank(),
                         durationMs = effectiveDuration
@@ -598,6 +627,10 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         isPlaceholderPlayback()
                     ) {
                         offerSourcesAfterPlaceholderEnded()
+                    }
+                    if (cutShort && _uiState.value.error == null) {
+                        mpvEofSeenClear = false
+                        onMpvFilmCutShort()
                     }
                     if (naturalEnded && !wasEnded) {
                         // Short placeholders never set naturalEnded, so they cannot mark
@@ -637,7 +670,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         val nowMs = android.os.SystemClock.elapsedRealtime()
                         if (placeholderDurationRejectSinceMs == 0L) {
                             placeholderDurationRejectSinceMs = nowMs
-                        } else if (placeholderDurationHeld(placeholderDurationRejectSinceMs, nowMs)) {
+                        } else if (placeholderDurationHeld(placeholderDurationRejectSinceMs, nowMs) && !playsChosenShortFile()) {
                             rejectPlaceholderStream(placeholderDurationVerdict)
                         }
                     } else {
@@ -783,6 +816,12 @@ internal fun PlayerRuntimeController.checkExoPlaybackOverrun(
     if (durationMs <= 0L || player.isCurrentMediaItemLive) return
     if (player.playbackState == Player.STATE_ENDED) return
     val overrunMs = positionMs - durationMs
+    val clipRunning = com.nuvio.tv.core.formatcheck.FormatCheckSession.active || com.nuvio.tv.core.synctest.SyncTest.active
+    if (clipEndHold.restarts(clipRunning, player.isPlaying, -overrunMs, hasRenderedFirstFrame, android.os.SystemClock.elapsedRealtime())) {
+        com.nuvio.tv.core.formatcheck.FormatCheckSession.onClipLooped()
+        player.seekTo(0L)
+        return
+    }
     if (overrunMs <= 0L) {
         if (exoEndOverrunHandled) {
             // User seeked back after a forced end; allow detection again.
@@ -792,7 +831,7 @@ internal fun PlayerRuntimeController.checkExoPlaybackOverrun(
         return
     }
     if (com.nuvio.tv.core.formatcheck.FormatCheckClipLoop.restartsPastEnd(
-            com.nuvio.tv.core.formatcheck.FormatCheckSession.active, overrunMs, EXO_END_OVERRUN_GRACE_MS, hasRenderedFirstFrame
+            clipRunning, overrunMs, EXO_END_OVERRUN_GRACE_MS, hasRenderedFirstFrame
         )
     ) {
         com.nuvio.tv.core.formatcheck.FormatCheckSession.onClipLooped()
@@ -1015,7 +1054,8 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport(choices: Playback
             httpStatus = null
         )
     val audioTrack = state.audioTracks.reportTrackLabel(state.selectedAudioTrackIndex)
-    val subtitleTrack = state.subtitleTracks.reportTrackLabel(state.selectedSubtitleTrackIndex)
+    val subtitleTrack = state.selectedAddonSubtitle?.let(AddonSubtitleNote::label)
+        ?: state.subtitleTracks.reportTrackLabel(state.selectedSubtitleTrackIndex)
     val reportReason = PlayerStartupLoadingPolicy.reportReason(
         hasRenderedFirstFrame = hasRenderedFirstFrame,
         error = state.error,
@@ -1179,9 +1219,9 @@ private fun PlayerRuntimeController.buildPlaybackIssuePlaybackSettingsInput(): P
         rememberAudioDelayPerDevice = settings.rememberAudioDelayPerDevice,
         preferredAudioLanguage = settings.preferredAudioLanguage,
         secondaryPreferredAudioLanguage = settings.secondaryPreferredAudioLanguage,
-        preferredSubtitleLanguage = settings.subtitleStyle.preferredLanguage,
-        secondaryPreferredSubtitleLanguage = settings.subtitleStyle.secondaryPreferredLanguage,
-        tertiaryPreferredSubtitleLanguage = settings.subtitleStyle.tertiaryPreferredLanguage,
+        preferredSubtitleLanguage = reportFirstSubtitleLanguage(settings.subtitleStyle),
+        secondaryPreferredSubtitleLanguage = reportSubtitleLanguage(settings.subtitleStyle.secondaryPreferredLanguage),
+        tertiaryPreferredSubtitleLanguage = reportSubtitleLanguage(settings.subtitleStyle.tertiaryPreferredLanguage),
         useForcedSubtitles = settings.subtitleStyle.useForcedSubtitles,
         preferSdhSubtitles = settings.subtitleStyle.preferSdhSubtitles,
         stripSdhEffective = settings.subtitleStyle.effectiveStripSdh,
@@ -2399,7 +2439,9 @@ fun PlayerRuntimeController.onEvent(
         is PlayerEvent.AiSubtitles -> onAiSubtitleEvent(event)
         is PlayerEvent.SpeechSubtitles -> onSpeechSubtitleEvent(event)
         PlayerEvent.OnPlayPause, is PlayerEvent.OnSetPlaybackPaused -> {
-            if (finishSeekSettle(seek = true, reason = "ok")) return
+            // OK and Play confirm a jump still being collected; the Pause key makes the jump and then pauses.
+            val pauseKey = (event as? PlayerEvent.OnSetPlaybackPaused)?.paused == true
+            if (finishSeekSettle(seek = true, reason = if (pauseKey) "pause" else "ok") && !pauseKey) return
             // A play/pause press during a held scrub is the user's own choice from here on.
             scrubHoldPaused = false
             dropPausedThumbnail()
@@ -2420,7 +2462,10 @@ fun PlayerRuntimeController.onEvent(
                     hasRenderedFirstFrame = hasRenderedFirstFrame
                 )
             }
-            if (event is PlayerEvent.OnSetPlaybackPaused && event.paused != canPause) return
+            if (event is PlayerEvent.OnSetPlaybackPaused && event.paused != canPause) {
+                if (event.paused && pauseIntent.heldForOutput) userPausedManually = true
+                return
+            }
             var pausedNow = false
             if (usingMpv) {
                 if (canPause) {
@@ -2538,7 +2583,13 @@ fun PlayerRuntimeController.onEvent(
                 gridStep = SeekThumbnails::gridStep
             )
             pendingPreviewSeekPosition = target
-            _uiState.update { it.copy(pendingPreviewSeekPosition = target, previewThumbPositionMs = target) }
+            _uiState.update {
+                it.copy(
+                    pendingPreviewSeekPosition = target,
+                    previewThumbPositionMs = target,
+                    seekWaitsForOk = SeekSettle.showsWhilePlaying(seekingMode, seekSettle.open)
+                )
+            }
             // Paused or held, the tapped spot is decoded first.
             if (userPausedManually || seekSettle.open) SeekThumbnails.notePriority(target)
             schedulePendingPreviewSeekExpiry()
@@ -2925,6 +2976,7 @@ fun PlayerRuntimeController.onEvent(
             filterEpisodeStreamsByAddon(event.addonName)
         }
         is PlayerEvent.OnEpisodeStreamSelected -> {
+            declinedCertificates.clear()
             switchToEpisodeStream(event.stream)
         }
         PlayerEvent.OnShowSourcesPanel -> {
@@ -2944,7 +2996,8 @@ fun PlayerRuntimeController.onEvent(
             filterSourceStreamsByAddon(event.addonName)
         }
         is PlayerEvent.OnSourceStreamSelected -> {
-            _uiState.update { it.copy(errorCardBeforeSources = null) }
+            declinedCertificates.clear()
+            _uiState.update { it.withHeldErrorCardDropped() }
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
             switchToSourceStream(event.stream)
         }
@@ -3036,6 +3089,7 @@ fun PlayerRuntimeController.onEvent(
                 reinitializeCurrentStream()
             }
         }
+        is PlayerEvent.OnAnswerCertificateQuestion -> answerCertificateQuestion(event.question, event.playAnyway)
         PlayerEvent.OnReportPlaybackIssue -> openReportPanel()
         is PlayerEvent.OnSendPlaybackIssue -> submitPlaybackIssueReport(event.choices)
         PlayerEvent.OnCloseReportPanel -> closeReportPanel()
@@ -3483,10 +3537,21 @@ private fun PlayerRuntimeController.seekSettleApplies(): Boolean = SeekSettle.ap
 private fun PlayerRuntimeController.startSeekSettle() {
     pendingPreviewSeekExpiryJob?.cancel()
     val playing = hasActivePlayIntent() || (scrubHoldPaused && !userPausedManually)
-    if (SeekSettle.holdsDuringWait(seekingMode)) holdPlaybackForScrub(always = true) else releaseScrubHold()
+    seekSettle.waitForThumbnails(needed = playing && pendingPreviewSeekPosition?.let(SeekThumbnails::needsPauseAt) == true)
+    if (SeekSettle.holdsDuringWait(seekingMode, seekSettle.holdsForThumbnails)) {
+        holdPlaybackForScrub(always = true)
+    } else {
+        releaseScrubHold()
+    }
     // A glide publishes a few times a second; the bar and the thumbnail take its last position.
     pendingPreviewSeekPosition?.let { target ->
-        _uiState.update { it.copy(pendingPreviewSeekPosition = target, previewThumbPositionMs = target) }
+        _uiState.update {
+            it.copy(
+                pendingPreviewSeekPosition = target,
+                previewThumbPositionMs = target,
+                seekWaitsForOk = SeekSettle.showsWhilePlaying(seekingMode, seekSettle.open)
+            )
+        }
         updatePlaybackTimeline(
             currentPosition = previewDisplayPosition() ?: target,
             playbackPosition = currentPlaybackPositionMs() ?: _playbackTimeline.value.playbackPosition
@@ -3838,27 +3903,45 @@ private fun PlayerRuntimeController.autoSpeedupKeeper(): com.nuvio.tv.core.playe
 private const val FULL_MARGIN_BYTES = 2 * 1024 * 1024
 private const val FROZEN_POSITION_MOVED_MS = 1_000L
 
-/** Playback that says it is playing while the position stands still gets one seek to the same spot. */
-internal suspend fun PlayerRuntimeController.reseekFrozenPlayback(player: Player, positionMs: Long) {
-    val bypassing = isAudioOutputBypassing
+internal class SoundOutputReading(val ready: Boolean, val routeKey: String?)
+
+internal fun PlayerRuntimeController.soundGoesOutUndecoded(): Boolean {
+    val sink = playbackSpeedAwareAudioSink
+    return AudioSinkStuckDetector.goesOutUndecoded(
+        androidPassthrough = isAudioOutputBypassing,
+        sinkDirect = sink?.isDirectPlaybackActive() == true,
+        ownOutputActive = sink?.isIecHbrActive() == true
+    )
+}
+
+/** Whether the sound output the film plays through is there now. */
+internal suspend fun PlayerRuntimeController.readSoundOutput(
+    undecoded: Boolean,
+    listedFormatsBefore: Boolean
+): SoundOutputReading {
     val routeKey = audioServiceRead { runCatching { AudioOutputRouteDetector.detect(context)?.key }.getOrNull() }
     // Decoded sound keeps its clock without a bitstream output; only a bitstream route can stand still for a lost output.
-    val outputReady = if (bypassing) {
-        AudioSinkStuckDetector.outputPresent(audioServiceRead { PassthroughOutputReturn.liveEncodings(context) }, routeKey)
-    } else {
-        routeKey != null
-    }
+    val live = if (undecoded) audioServiceRead { PassthroughOutputReturn.liveEncodings(context) } else emptySet()
+    return SoundOutputReading(
+        ready = AudioSinkStuckDetector.outputReady(undecoded, listedFormatsBefore, live, routeKey),
+        routeKey = routeKey
+    )
+}
+
+/** Playback that says it is playing while the position stands still gets one seek to the same spot. */
+internal suspend fun PlayerRuntimeController.reseekFrozenPlayback(player: Player, positionMs: Long) {
+    val output = readSoundOutput(undecoded = isAudioOutputBypassing, listedFormatsBefore = true)
     if (playerSession.isClosed || _exoPlayer !== player) return
     if (kotlin.math.abs(player.currentPosition - positionMs) > FROZEN_POSITION_MOVED_MS) return
     val nowMs = android.os.SystemClock.elapsedRealtime()
     val decision = AudioSinkStuckDetector.decide(
-        outputReady = outputReady,
+        outputReady = output.ready,
         recoveryRunning = playbackRecoveryJob?.isActive == true,
         tunneling = _uiState.value.tunnelingEnabled,
         nowMs = nowMs,
         lastOutputChangeMs = lastOutputChangeForTunnelMs
     )
-    val route = "bypass=$isAudioOutputBypassing iec=${playbackSpeedAwareAudioSink?.isIecHbrActive() == true} route=$routeKey"
+    val route = "bypass=$isAudioOutputBypassing iec=${playbackSpeedAwareAudioSink?.isIecHbrActive() == true} route=${output.routeKey}"
     if (decision != AudioSinkStuckDetector.Decision.FIRE) {
         Log.i("NuvioPosFreeze", "FREEZE_RECOVER held decision=$decision positionMs=$positionMs $route")
         return

@@ -35,6 +35,12 @@ class PrefetchSelectionSupplier @Inject constructor(
     /** Hero-target source line reports the locally ranked candidate, never link readiness. */
     val uiSignals: StateFlow<SourcePrefetchSignal?> = signalStore.signals
 
+    /** Call before the page shows the line for [uiKey] again, so it opens on searching and not on the last visit's "nothing found". */
+    fun searchStarting(uiKey: String) = signalStore.forgetEmpty(uiKey)
+
+    /** Call once the search behind the line for [uiKey] has stopped because another took over. */
+    fun searchDropped(uiKey: String) = signalStore.endUnanswered(uiKey)
+
     /** Asks what SeaDex lists for an anime title while its sources are searched, so the answer can be in when they are ranked. */
     suspend fun prepareFor(title: com.nuvio.tv.core.streamrules.TitleRef) {
         if (!title.anime || playerSettingsDataStore.playerSettings.first().streamAutoPlayMode == StreamAutoPlayMode.MANUAL) return
@@ -59,9 +65,35 @@ class PrefetchSelectionSupplier @Inject constructor(
         originalLanguage: String? = null,
         genres: List<String>? = null,
         episodes: List<com.nuvio.tv.domain.model.Video>? = null,
-        keepLine: Boolean = false
+        keepLine: Boolean = false,
+        name: String? = null
     ): PrefetchedSelection? {
         val generation = uiKey?.let { signalStore.begin(it, keepLine) }
+        try {
+            return rankAndPublish(groups, contentId, season, episode, runtimeMs, bingeOverride, uiKey, generation, type, videoId,
+                originalLanguage, genres, episodes, name)
+        } catch (e: Throwable) {
+            signalStore.failed(generation)
+            throw e
+        }
+    }
+
+    private suspend fun rankAndPublish(
+        groups: List<AddonStreams>,
+        contentId: String?,
+        season: Int?,
+        episode: Int?,
+        runtimeMs: Long?,
+        bingeOverride: String?,
+        uiKey: String?,
+        generation: Long?,
+        type: String?,
+        videoId: String?,
+        originalLanguage: String?,
+        genres: List<String>?,
+        episodes: List<com.nuvio.tv.domain.model.Video>?,
+        name: String?
+    ): PrefetchedSelection? {
         val rankT0 = SystemClock.elapsedRealtime()
         val preferredServerNames = if (type != null && videoId != null) {
             serverStreams.preferredSourceNames(type, videoId)
@@ -76,7 +108,7 @@ class PrefetchSelectionSupplier @Inject constructor(
         val anime = com.nuvio.tv.core.streamrules.TitleKind.isAnime(type, genres, contentId ?: videoId)
         val airingSeason = com.nuvio.tv.core.streamrules.TitleKind.airingSeason(season, episodes)
         val selection = rank(groups, contentId, runtimeMs, bingeOverride, preferredServerNames, serverFirstNames, originalLanguage, anime, airingSeason,
-            com.nuvio.tv.core.streamrules.TitleRef.of(type, contentId, videoId, season, episode, genres, originalLanguage))
+            com.nuvio.tv.core.streamrules.TitleRef.of(type, contentId, videoId, season, episode, genres, originalLanguage, name))
         // Local ranking excludes provider resolution and media I/O.
         val winnerLabel = if (selection == null) "none" else "yes"
         android.util.Log.i(

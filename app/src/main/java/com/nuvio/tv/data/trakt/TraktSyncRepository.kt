@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -97,7 +98,7 @@ class TraktSyncRepository internal constructor(
         val profileId = profileManager.activeProfileId.value
         val generation = profileGeneration
         val auth = authService.getCurrentAuthState()
-        val account = auth.traktAccount ?: auth.userSlug ?: auth.username
+        val account = auth.traktAccount
         refreshGate.runIfNeeded(
             profileGeneration = generation,
             shouldRun = {
@@ -113,8 +114,16 @@ class TraktSyncRepository internal constructor(
                     )
             }
         ) {
-            refreshSnapshot(profileId, generation, auth.traktAccount ?: fetchAccount())
+            refreshSnapshot(profileId, generation, account ?: fetchAccount())
         }
+    }
+
+    /** Refreshes without waiting longer than [timeoutMs]; a slower refresh carries on by itself. */
+    internal suspend fun refreshWithin(intent: TrackingRefreshIntent, timeoutMs: Long) {
+        val refresh = scope.launch {
+            runCatching { refresh(intent) }.onFailure { Log.w(TAG, "Trakt check failed", it) }
+        }
+        withTimeoutOrNull(timeoutMs) { refresh.join() }
     }
 
     /** Tokens restored without the user name still get the account stamp the snapshot is checked against. */
@@ -259,11 +268,11 @@ class TraktSyncRepository internal constructor(
             throw error
         } catch (error: Throwable) {
             Log.w(TAG, "Trakt sync failed", error)
+            if (error is TraktActivityRateLimit) {
+                activityLimits += ActivityLimit(profileId, account, elapsedMs(), error.retryAfterMs)
+            }
             snapshotMutex.withLock {
                 receiptsDuringSync = null
-                if (error is TraktActivityRateLimit) {
-                    activityLimits += ActivityLimit(profileId, account, elapsedMs(), error.retryAfterMs)
-                }
                 if (isCurrent(profileId, generation)) {
                     _state.value = _state.value.copy(
                         isLoading = false,

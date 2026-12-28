@@ -5,7 +5,6 @@ package com.nuvio.tv.ui.screens.scout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,29 +46,25 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -190,12 +185,10 @@ private fun ScoutChart(title: String, width: Dp, body: @Composable () -> Unit) {
 /** First line at the top of the chart, last line at the bottom, with empty slots kept when there are fewer. */
 @Composable
 private fun ScoutChartLines(filled: Int, lines: @Composable () -> Unit) {
-    val towardsEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) FocusDirection.Left else FocusDirection.Right
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .focusProperties { onExit = { if (requestedFocusDirection == towardsEnd) cancelFocusChange() } }
-            .focusGroup(),
+            .scoutRowEnd(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         lines()
@@ -219,6 +212,7 @@ internal fun ScoutTasteBottom(
     val settings = state.profile.settings
     val showNudge = settings.ratingsEnabled && state.nudge != null
     val rowShown by viewModel.rowShown.collectAsState()
+    val posters by viewModel.posters.collectAsState()
     val row = (rowShown?.takeIf { it.profileId == state.profile.profileId }?.row ?: state.profile.settings.tasteRow).let { chosen ->
         when {
             chosen == SCOUT_ROW_LEARN && !showNudge -> SCOUT_ROW_TITLES
@@ -263,7 +257,7 @@ internal fun ScoutTasteBottom(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
             ) {
                 items(state.shaping, key = { it.id }) { title ->
-                    ScoutPosterTile(title, slot, onClick = { onOpenTitle(title.id, title.type) }, modifier = focus("taste_title_${title.id}"))
+                    ScoutPosterTile(title, posters[title.id], slot, onClick = { onOpenTitle(title.id, title.type) }, modifier = focus("taste_title_${title.id}"))
                 }
             }
         }
@@ -271,7 +265,7 @@ internal fun ScoutTasteBottom(
 }
 
 @Composable
-private fun ScoutPosterTile(title: ScoutShapingTitle, width: Dp, onClick: () -> Unit, modifier: Modifier) {
+private fun ScoutPosterTile(title: ScoutShapingTitle, chosen: String?, width: Dp, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val v2 = LocalV2Appearance.current != null
     val shape = RoundedCornerShape(NuvioTheme.radii.md)
@@ -290,10 +284,10 @@ private fun ScoutPosterTile(title: ScoutShapingTitle, width: Dp, onClick: () -> 
         )
     ) {
         Box(Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = title.poster?.let { sizedHomeArtworkUrl(it, POSTER_IMAGE_WIDTH) },
-                contentDescription = title.name,
-                contentScale = ContentScale.Crop,
+            ScoutChosenPoster(
+                chosen = chosen,
+                poster = title.poster?.let { sizedHomeArtworkUrl(it, POSTER_IMAGE_WIDTH) },
+                name = title.name,
                 modifier = Modifier.fillMaxSize()
             )
             title.rating?.let { thumb ->

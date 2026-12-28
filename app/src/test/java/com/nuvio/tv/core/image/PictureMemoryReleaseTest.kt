@@ -39,6 +39,7 @@ class PictureMemoryReleaseTest {
     fun `a forced collection only before playback, on the last warning, and during a film with little in swap`() {
         val noSwapRead: () -> Long? = { throw AssertionError("swap is read only during a film") }
         assertTrue(PictureMemoryRelease.forcesCollection(PictureMemoryRelease.Reason.BEFORE_PLAYBACK, noSwapRead))
+        assertTrue(PictureMemoryRelease.forcesCollection(PictureMemoryRelease.Reason.BETWEEN_FILMS, noSwapRead))
         assertTrue(PictureMemoryRelease.forcesCollection(PictureMemoryRelease.Reason.ON_LOW_MEMORY, noSwapRead))
         assertTrue(PictureMemoryRelease.forcesCollection(PictureMemoryRelease.Reason.ADDRESS_SPACE, noSwapRead))
         assertFalse(PictureMemoryRelease.forcesCollection(PictureMemoryRelease.Reason.ON_WARNING, noSwapRead))
@@ -48,6 +49,17 @@ class PictureMemoryReleaseTest {
         assertTrue(PictureMemoryRelease.forcesCollection(duringFilm) { PictureMemoryRelease.SWAPPED_SKIP_GC_KB })
         assertFalse(PictureMemoryRelease.forcesCollection(duringFilm) { PictureMemoryRelease.SWAPPED_SKIP_GC_KB + 1 })
         assertFalse(PictureMemoryRelease.forcesCollection(duringFilm) { 106_372L })
+    }
+
+    @Test
+    fun `an empty cache still collects when far too many files are open`() {
+        val before = PictureMemoryRelease.Reason.BEFORE_PLAYBACK
+        assertTrue(PictureMemoryRelease.worthwhile(0L, manyOpenFiles = true, reason = before))
+        assertFalse(PictureMemoryRelease.worthwhile(0L, manyOpenFiles = false, reason = before))
+        assertTrue(PictureMemoryRelease.worthwhile(1L, manyOpenFiles = false, reason = before))
+        assertTrue(PictureMemoryRelease.worthwhile(0L, manyOpenFiles = false, reason = PictureMemoryRelease.Reason.BETWEEN_FILMS))
+        assertFalse(PictureMemoryRelease.worthwhile(0L, manyOpenFiles = true, reason = PictureMemoryRelease.Reason.DURING_FILM))
+        assertFalse(PictureMemoryRelease.worthwhile(0L, manyOpenFiles = true, reason = PictureMemoryRelease.Reason.ON_WARNING))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,5 +75,17 @@ class PictureMemoryReleaseTest {
         PictureMemoryRelease.scheduleDuringFilm(scope) { released++ }
         scope.advanceUntilIdle()
         assertEquals(1, released)
+    }
+
+    @Test
+    fun `the release line says whether the open files went down afterwards`() {
+        assertEquals(
+            "Picture release: before playback, cache 20 MB, 3 s later 310, 17 s ago",
+            PictureMemoryRelease.releaseLine("before playback, cache 20 MB", 310, 17_400L)
+        )
+        assertEquals(
+            "Picture release: during film, cache 0 MB, not counted again, 1 s ago",
+            PictureMemoryRelease.releaseLine("during film, cache 0 MB", null, 1_000L)
+        )
     }
 }

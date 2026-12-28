@@ -27,6 +27,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,11 +36,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+private const val ASKING_SHOWS_AFTER_MS = 400L
 
 sealed interface CreateProfileResult {
     data class Created(
@@ -63,7 +67,9 @@ class ProfileSelectionViewModel @Inject constructor(
     private val localAvatars: LocalProfileAvatars,
     private val ratingLimits: com.nuvio.tv.core.ratinglimit.RatingLimitGate,
     private val pinAskStore: com.nuvio.tv.core.profile.PinAskStore,
-    private val atmosphereDataStore: com.nuvio.tv.data.local.AtmosphereDataStore
+    private val atmosphereDataStore: com.nuvio.tv.data.local.AtmosphereDataStore,
+    private val profilePinMarks: com.nuvio.tv.core.profile.ProfilePinMarks,
+    private val ownerPin: com.nuvio.tv.core.ratinglimit.SignOutPinGate
 ) : ViewModel() {
     val pinAsks: StateFlow<Map<Int, com.nuvio.tv.core.profile.PinAsk>> get() = pinAskStore.asks
 
@@ -88,6 +94,63 @@ class ProfileSelectionViewModel @Inject constructor(
 
     val profileRatingLimits: StateFlow<Map<Int, com.nuvio.tv.core.ratinglimit.RatingLimit>> = ratingLimits.limits
         .also { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { ratingLimits.limitFor(profileManager.activeProfileId.value) } }
+
+    /** Which PIN deleting [profileId] asks for. Read here and now, so the answer never rests on what the page has loaded. */
+    internal fun deletePin(profileId: Int, ownerId: Int?, onAnswer: (DeletePin) -> Unit) {
+        viewModelScope.launch {
+            val limited = readOrNull { withContext(Dispatchers.IO) { ratingLimits.limitFor(profileId) != null } }
+            val pins = readOrNull { profileLockStateDataStore.pinEnabled.first() }
+            onAnswer(
+                deletePin(
+                    limited = limited,
+                    ownerHasPin = ownerId != null && limited != false && askedOwnerHasPin(ownerId),
+                    ownPin = pins?.let { it[profileId] == true }
+                )
+            )
+        }
+    }
+
+    /** Whether changing a rating limit needs the main profile's PIN. */
+    fun ownerHasPin(ownerId: Int, onAnswer: (Boolean) -> Unit) {
+        viewModelScope.launch { onAnswer(askedOwnerHasPin(ownerId)) }
+    }
+
+    /** A new profile has no limit, so while another profile has one it takes the main profile's PIN. */
+    fun addingNeedsPin(ownerId: Int?, onAnswer: (Boolean) -> Unit) {
+        if (askingToAdd?.isActive == true) return
+        askingToAdd = viewModelScope.launch {
+            onAnswer(ownerId != null && ownerPin.limitOnBox() && askedOwnerHasPin(ownerId))
+        }
+    }
+
+    private var askingToAdd: kotlinx.coroutines.Job? = null
+
+    private val _askingAccount = MutableStateFlow(false)
+
+    /** The account takes a moment to say whether there is a PIN. */
+    val askingAccount: StateFlow<Boolean> = _askingAccount.asStateFlow()
+
+    private suspend fun askedOwnerHasPin(ownerId: Int): Boolean = coroutineScope {
+        val sign = launch {
+            delay(ASKING_SHOWS_AFTER_MS)
+            _askingAccount.value = true
+        }
+        try {
+            ownerPin.ownerHasPin(ownerId)
+        } finally {
+            sign.cancel()
+            _askingAccount.value = false
+        }
+    }
+
+    private suspend fun <T : Any> readOrNull(read: suspend () -> T): T? = try {
+        read()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.e("ProfileSelectionVM", "Failed to read what deleting a profile asks for", error.forLog())
+        null
+    }
 
     fun setRatingLimit(profileId: Int, limit: com.nuvio.tv.core.ratinglimit.RatingLimit?) = ratingLimits.setLimit(profileId, limit)
     val profiles: StateFlow<List<UserProfile>> = combine(profileManager.profiles, localAvatars.avatars) { list, _ ->
@@ -190,15 +253,18 @@ class ProfileSelectionViewModel @Inject constructor(
     var isSelectingProfile = false
         private set
 
-    fun selectProfile(id: Int, onComplete: () -> Unit, onFailure: () -> Unit = {}) {
+    fun selectProfile(id: Int, onComplete: (Int) -> Unit, onFailure: () -> Unit = {}) {
         if (isSelectingProfile) return
         StartupLatencyTrace.begin("profile_tap")
         isSelectingProfile = true
         viewModelScope.launch {
             try {
-                profileManager.setActiveProfile(id)
+                if (!profileManager.setActiveProfile(id)) {
+                    onFailure()
+                    return@launch
+                }
                 StartupLatencyTrace.mark("profile_active_set")
-                onComplete()
+                onComplete(id)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -218,6 +284,7 @@ class ProfileSelectionViewModel @Inject constructor(
         copyFromProfileId: Int? = null,
         copyProviderCredentials: Boolean = false,
         copyServerSignIns: Boolean = false,
+        ratingLimit: com.nuvio.tv.core.ratinglimit.RatingLimit? = null,
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
@@ -228,13 +295,22 @@ class ProfileSelectionViewModel @Inject constructor(
                 val profile = profileManager.createProfile(
                     name = name,
                     avatarColorHex = avatarColorHex,
-                    avatarId = if (local != null) null else avatarId
+                    avatarId = if (local != null) null else avatarId,
+                    ratingLimit = ratingLimit
                 )
                 if (profile != null) {
-                    localAvatars.set(profile.id, local)
-                    profileSyncService.pushToRemote()
-                    val copyResult = copyFromProfileId?.let { sourceProfileId ->
-                        copySetup(sourceProfileId, profile.id, copyProviderCredentials, copyServerSignIns)
+                    // The profile is there from here on, so nothing below may answer that it could not be made.
+                    val copyResult = try {
+                        localAvatars.set(profile.id, local)
+                        profileSyncService.pushToRemote()
+                        copyFromProfileId?.let { sourceProfileId ->
+                            copySetup(sourceProfileId, profile.id, copyProviderCredentials, copyServerSignIns)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.e("ProfileSelectionVM", "Failed to finish the new profile", error.forLog())
+                        copyFromProfileId?.let { Result.failure<Unit>(error) }
                     }
                     refreshProfilePinStates()
                     CreateProfileResult.Created(profile, copyResult)
@@ -329,16 +405,8 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             var attempt = 0
             while (attempt < 4) {
-                val result = profileSyncService.pullProfileLockStates()
-                if (result.isSuccess) {
-                    profileLockStateDataStore.replaceAll(result.getOrNull().orEmpty())
-                    return@launch
-                }
-                Log.e(
-                    "ProfileSelectionVM",
-                    "Failed to refresh profile PIN states (attempt=$attempt)",
-                    (result.exceptionOrNull())?.forLog()
-                )
+                if (profilePinMarks.refresh()) return@launch
+                Log.w("ProfileSelectionVM", "Profile PIN states not refreshed (attempt=$attempt)")
                 attempt++
                 delay(2000L * attempt)
             }
@@ -358,11 +426,14 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isPinOperationInProgress.value) return
         viewModelScope.launch {
             _isPinOperationInProgress.value = true
-            val result = profileSyncService.setProfilePin(profileId, pin, currentPin)
-            // Server reporting CurrentPinRequired means a PIN exists remotely —
-            // reconcile local cache so we never forget it again.
-            if (result is SetProfilePinResult.Success || result is SetProfilePinResult.CurrentPinRequired) {
-                profileLockStateDataStore.setPinEnabled(profileId, true)
+            val result = profilePinMarks.changing {
+                profileSyncService.setProfilePin(profileId, pin, currentPin).also {
+                    // Server reporting CurrentPinRequired means a PIN exists remotely —
+                    // reconcile local cache so we never forget it again.
+                    if (it is SetProfilePinResult.Success || it is SetProfilePinResult.CurrentPinRequired) {
+                        profileLockStateDataStore.setPinEnabled(profileId, true)
+                    }
+                }
             }
             _isPinOperationInProgress.value = false
             onComplete(result)
@@ -373,9 +444,10 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isPinOperationInProgress.value) return
         viewModelScope.launch {
             _isPinOperationInProgress.value = true
-            val success = profileSyncService.clearProfilePin(profileId, currentPin).isSuccess
-            if (success) {
-                profileLockStateDataStore.setPinEnabled(profileId, false)
+            val success = profilePinMarks.changing {
+                profileSyncService.clearProfilePin(profileId, currentPin).isSuccess.also {
+                    if (it) profileLockStateDataStore.setPinEnabled(profileId, false)
+                }
             }
             _isPinOperationInProgress.value = false
             onComplete(success)

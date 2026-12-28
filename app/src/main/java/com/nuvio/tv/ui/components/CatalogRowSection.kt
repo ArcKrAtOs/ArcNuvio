@@ -61,8 +61,8 @@ import androidx.compose.ui.text.style.TextDirection
 import com.nuvio.tv.R
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import com.nuvio.tv.ui.v2.components.originalPressLight
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -315,7 +315,7 @@ fun CatalogRowSection(
                         modifier = Modifier.weight(1f, fill = false)
                             .then(if (updatingLabel != null) Modifier.alpha(UPDATING_ROW_ALPHA) else Modifier),
                         text = catalogTitle.ifBlank { " " },
-                        style = MaterialTheme.typography.headlineMedium.copy(
+                        style = NuvioTheme.textStyles.rowTitle.copy(
                             textDirection = catalogTitle.contentTextDirection()
                         ),
                         color = if (catalogTitle.isBlank()) Color.Transparent else NuvioTheme.colors.TextPrimary,

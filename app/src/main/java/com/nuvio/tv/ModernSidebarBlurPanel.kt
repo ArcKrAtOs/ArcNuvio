@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,8 +50,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
+import com.nuvio.tv.ui.light.PaintedIcon
+import com.nuvio.tv.ui.light.paintedFill
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.components.AutoResizeText
@@ -267,31 +270,31 @@ private fun SidebarNavigationItem(
     val palette = NuvioTheme.palette
     val accentColor = palette.secondary
     val focusFill = arcControlFocusFill(palette.focusBackground)
-    val selectedContent = if (isFocused) arcControlFocusContent(accentColor) else accentColor
     val backgroundColorTarget = when {
         isFocused -> focusFill
         selected && !isV2 -> accentColor.copy(alpha = 0.15f)
         else -> Color.Transparent
     }
-    val animatedBackgroundColor by animateColorAsState(
+    val animatedBackgroundColor = animateColorAsState(
         targetValue = backgroundColorTarget,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
         label = "sidebarItemBackground"
     )
-    val backgroundColor = if (selected && !isFocused) backgroundColorTarget else animatedBackgroundColor
+    val backgroundColor = { if (selected && !isFocused) backgroundColorTarget else animatedBackgroundColor.value }
 
+    val selectedContent = if (isFocused) arcControlFocusContent(accentColor) else accentColor
     val contentColorTarget = when {
         isV2 && isFocused -> arcControlFocusContent(Color.White)
         selected && accentWhenSelected -> selectedContent
         selected || isFocused -> arcControlFocusContent(colors.TextPrimary)
         else -> colors.text.onOverlay
     }
-    val animatedContentColor by animateColorAsState(
+    val animatedContentColor = animateColorAsState(
         targetValue = contentColorTarget,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
         label = "sidebarItemContent"
     )
-    val contentColor = if (selected && !isFocused) contentColorTarget else animatedContentColor
+    val contentColor = { if (selected && !isFocused) contentColorTarget else animatedContentColor.value }
 
     val iconBrush = if (selected && accentWhenSelected && !(isFocused && (isV2 || selectedContent != accentColor))) palette.accentBrush() else null
     val iconTintTarget = when {
@@ -300,12 +303,12 @@ private fun SidebarNavigationItem(
         selected -> colors.TextPrimary
         else -> colors.text.onOverlay
     }
-    val animatedIconTint by animateColorAsState(
+    val animatedIconTint = animateColorAsState(
         targetValue = iconTintTarget,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
         label = "sidebarItemIconTint"
     )
-    val iconTint = if (selected && !isFocused) iconTintTarget else animatedIconTint
+    val iconTint = { if (selected && !isFocused) iconTintTarget else animatedIconTint.value }
     val itemScale by animateFloatAsState(
         targetValue = if (isFocused && !isV2) 1.1f else 1f,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast, easing = NuvioMotion.tokens.easings.standard),
@@ -367,15 +370,13 @@ private fun SidebarNavigationItem(
                 Modifier.size(NuvioComponents.tokens.sidebar.iconSize)
             }
             when {
-                icon != null -> Icon(
-                    imageVector = icon,
-                    contentDescription = null,
+                icon != null -> PaintedIcon(
+                    painter = rememberVectorPainter(icon),
                     tint = iconTint,
                     modifier = iconModifier
                 )
-                iconRes != null -> Icon(
+                iconRes != null -> PaintedIcon(
                     painter = rememberRawSvgPainter(iconRes),
-                    contentDescription = null,
                     tint = iconTint,
                     modifier = iconModifier
                 )
@@ -398,24 +399,24 @@ private fun SidebarNavigationItem(
 @Composable
 private fun SidebarItemSurface(
     isV2: Boolean,
-    backgroundColor: Color,
+    backgroundColor: () -> Color,
     shape: RoundedCornerShape,
     onClick: () -> Unit,
     modifier: Modifier,
     content: @Composable () -> Unit
 ) {
     if (isV2) {
-        Box(modifier.background(backgroundColor, shape)
+        Box(modifier.paintedFill(shape, backgroundColor)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)) {
             content()
         }
     } else {
         Card(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.paintedFill(shape, backgroundColor),
             colors = CardDefaults.colors(
-                containerColor = backgroundColor,
-                focusedContainerColor = backgroundColor
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent
             ),
             border = CardDefaults.border(
                 border = androidx.tv.material3.Border.None,
@@ -450,7 +451,7 @@ private fun SidebarProfileItem(
     val nameColor = if (isFocused) arcControlFocusContent(colors.text.onOverlay) else colors.text.onOverlay
     SidebarItemSurface(
         isV2 = isV2,
-        backgroundColor = backgroundColor,
+        backgroundColor = { backgroundColor },
         shape = shape,
         onClick = onClick,
         modifier = modifier

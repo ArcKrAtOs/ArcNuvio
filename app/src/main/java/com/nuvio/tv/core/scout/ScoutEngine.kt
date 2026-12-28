@@ -3,6 +3,7 @@ package com.nuvio.tv.core.scout
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.player.PlayerSessionTracker
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.core.util.ArcDispatchers
@@ -83,6 +84,18 @@ internal fun scoutLimitSignature(history: String, limitCode: String): String =
 internal fun scoutLimitChanged(pool: ScoutPool?, limitCode: String): Boolean =
     pool != null && pool.historySignature.substringAfterLast(LIMIT_MARK, "") != limitCode
 
+/** What the viewer leaves out and the lowest rating, as a history signature holds them next to the titles. */
+private fun choicesIn(signature: String): Set<String> = signature.substringBeforeLast(LIMIT_MARK).split(",").filterTo(HashSet()) {
+    it.startsWith("lang:") || it.startsWith("rating:") || (it.isNotEmpty() && it.all(Char::isDigit))
+}
+
+/** Picks built for other choices are rebuilt at once, without the pause between two rebuilds. */
+internal fun scoutChoicesChanged(pool: ScoutPool?, signature: String): Boolean =
+    pool != null && choicesIn(pool.historySignature) != choicesIn(signature)
+
+/** The choices in Scout's settings that decide which titles may be picked. */
+internal fun ScoutSettings.pickChoices(): Any = Triple(leaveOutGenres, leaveOutLanguages, minRating)
+
 /** Background rebuilds are skipped while nothing on Home or in the menu shows Scout picks. */
 internal fun scoutPicksShown(settings: ScoutSettings): Boolean = with(settings) {
     menuVisible || pickedRow || genreRows || becauseRow || gemsRow || tilesRow || mixesRow
@@ -157,15 +170,21 @@ class ScoutEngine @Inject constructor(
                         refreshInBackground()
                     }
                 }
+                launch {
+                    store.profile.map { it.settings.pickChoices() }.distinctUntilChanged().drop(1).collectLatest {
+                        delay(RATING_SETTLE_MS)
+                        refreshInBackground()
+                    }
+                }
                 runCatching { ratingLimits.get() }.getOrNull()?.let { gate ->
                     gate.limitFor(profileId)
                     launch { gate.limits.map { it[profileId] }.distinctUntilChanged().drop(1).collectLatest { refreshInBackground() } }
                 }
                 while (true) {
                     refreshInBackground()
-                    screensaver.get().playbackActive.first { !it }
+                    awaitNothingPlaying()
                     moodCheck.get().runIfDue()
-                    screensaver.get().playbackActive.first { !it }
+                    awaitNothingPlaying()
                     aiTags.get().runIfDue()
                     delay(checkEveryMs)
                 }
@@ -173,8 +192,16 @@ class ScoutEngine @Inject constructor(
         }
     }
 
+    /** Also waits for a paused film: the player is still open, with its buffers and decoders. */
+    private suspend fun awaitNothingPlaying() {
+        do {
+            PlayerSessionTracker.awaitClosed()
+            screensaver.get().playbackActive.first { !it }
+        } while (PlayerSessionTracker.isOpenNow)
+    }
+
     private suspend fun refreshInBackground() {
-        screensaver.get().playbackActive.first { !it }
+        awaitNothingPlaying()
         if (scoutPicksShown(store.current().settings)) refreshIfDue()
     }
 
@@ -197,9 +224,9 @@ class ScoutEngine @Inject constructor(
             val watching = scoutWatchingSeeds(started, signals)
             val seeds = scoutSignalSeeds(signals, watching)
             val limitCode = runCatching { ratingLimits.get().limitFor(profileId)?.code }.getOrNull().orEmpty()
-            val signature = scoutLimitSignature(scoutHistorySignature(seeds, profile.settings.leaveOutGenres, profile.settings.leaveOutLanguages), limitCode)
-            val limitChanged = scoutLimitChanged(_pool.value, limitCode)
-            if (!limitChanged && !scoutShouldRefresh(_pool.value, signature, now)) return@withContext
+            val signature = scoutLimitSignature(scoutHistorySignature(seeds, profile.settings.leaveOutGenres, profile.settings.leaveOutLanguages, profile.settings.minRating), limitCode)
+            val choicesChanged = scoutLimitChanged(_pool.value, limitCode) || scoutChoicesChanged(_pool.value, signature)
+            if (!choicesChanged && !scoutShouldRefresh(_pool.value, signature, now)) return@withContext
             try {
                 val built = build(seeds, profile, signature, now, signals = signals + watching.filter { it in seeds }, ageTitles = signals + watching, profileId = profileId)
                 if (built.picked.isEmpty()) return@withContext
@@ -231,7 +258,7 @@ class ScoutEngine @Inject constructor(
         val seeds = scoutSignalSeeds(finished, watching)
         if (seeds.isEmpty()) return@withContext ScoutGroupMember(saved, exclusions)
         val built = try {
-            build(seeds, profile, scoutHistorySignature(seeds, profile.settings.leaveOutGenres, profile.settings.leaveOutLanguages), now, exclusions, ageTitles = finished + watching, profileId = profileId)
+            build(seeds, profile, scoutHistorySignature(seeds, profile.settings.leaveOutGenres, profile.settings.leaveOutLanguages, profile.settings.minRating), now, exclusions, ageTitles = finished + watching, profileId = profileId)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -337,7 +364,7 @@ class ScoutEngine @Inject constructor(
             .take(BECAUSE_ROWS)
             .mapNotNull { seed ->
                 val own = results.firstOrNull { it.first.contentId == seed.contentId }?.second.orEmpty()
-                val picks = own.filterNot(full::blocks).filter(::fits).take(BECAUSE_ITEMS)
+                val picks = scoutBecauseRow(own, BECAUSE_ITEMS, full.minRating) { !full.blocks(it) && fits(it) }
                 if (picks.isEmpty()) null else ScoutBecause(seed.name, picks)
             }
         val gems = (gemFilms + gemSeries).filterNot(full::blocks).filter(::fits).take(GEM_ITEMS)
@@ -381,8 +408,24 @@ class ScoutEngine @Inject constructor(
             tmdbKeys = watched.mapNotNull { item ->
                 val tmdb = item.contentId.takeIf { it.startsWith("tmdb:") }?.removePrefix("tmdb:") ?: return@mapNotNull null
                 (if (item.contentType.trim().lowercase() != "movie") "tv:" else "movie:") + tmdb
-            }.toSet()
+            }.toSet(),
+            minRating = 0f
         )
+    }
+
+    /** The films and finished shows the watched tick is on, for lists that leave them out altogether. */
+    internal suspend fun finished(seriesIds: Set<String>): ScoutFinished = withContext(Dispatchers.Default) {
+        val repository = watchProgress.get()
+        val known = try {
+            tmdbService.knownTmdbIdLookup()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }
+        scoutFinished(repository.tasteHistory.first(), repository.observeWatchedMovieIds().first(), seriesIds) { imdb, tv ->
+            known?.invoke(imdb, if (tv) "tv" else "movie")
+        }
     }
 
     suspend fun exclusions(profile: ScoutProfile): ScoutExclusions = withContext(Dispatchers.Default) {
@@ -414,7 +457,7 @@ class ScoutEngine @Inject constructor(
             watched.map { it.contentId to it.contentType } + started.map { it.contentId to it.contentType } +
                 profile.ratings.values.filter { it.rating == com.nuvio.tv.domain.model.ScoutRating.NOT_FOR_ME }.map { it.title.id to it.title.type }
         ) { imdb, tv -> known?.invoke(imdb, if (tv) "tv" else "movie") }
-        return ScoutExclusions(names = names.toSet(), tmdbKeys = ids + listedKeys, genres = profile.settings.leaveOutGenres, languages = scoutLeaveOutLanguageCodes(profile.settings.leaveOutLanguages), recaps = recapList.keys())
+        return ScoutExclusions(names = names.toSet(), tmdbKeys = ids + listedKeys, genres = profile.settings.leaveOutGenres, languages = scoutLeaveOutLanguageCodes(profile.settings.leaveOutLanguages), recaps = recapList.keys(), minRating = profile.settings.minRating)
     }
 
     private suspend fun recommendations(seed: ScoutSeed, language: String): Pair<Int, List<ScoutPick>>? {

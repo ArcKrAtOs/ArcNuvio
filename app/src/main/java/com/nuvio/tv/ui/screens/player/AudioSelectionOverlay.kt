@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import com.nuvio.tv.ui.v2.components.playerPanelGrey
 import com.nuvio.tv.ui.v2.player.v2PlayerPanel
 import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
 import com.nuvio.tv.ui.v2.components.ArcLook
@@ -69,8 +70,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import com.nuvio.tv.ui.light.Card
+import com.nuvio.tv.ui.light.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -203,12 +204,13 @@ internal fun AudioSelectionOverlay(
 
         Column(
             modifier = Modifier
-                .width(if (LocalV2Appearance.current != null) 400.dp else 320.dp)
+                .width(PICKER_PANEL_WIDTH)
                 .align(Alignment.BottomEnd)
                 .heightIn(max = 620.dp)
                 .v2PlayerPanel()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
+            PickerPanelContent {
             PanelEyebrow(text = stringResource(R.string.audio_dialog_title))
 
             PanelActionRow(
@@ -262,6 +264,7 @@ internal fun AudioSelectionOverlay(
                     onTrackSelected = onTrackSelected
                 )
             }
+            }
         }
     }
 }
@@ -280,7 +283,7 @@ private fun AudioTracksContent(
         Text(
             text = stringResource(R.string.audio_lang_default),
             style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.7f),
+            color = playerPanelGrey(Color.White.copy(alpha = 0.7f)),
             modifier = Modifier.padding(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.md)
         )
         return
@@ -707,7 +710,8 @@ private fun AudioControlsContent(
                     com.nuvio.tv.ui.screens.settings.SettingsTogglePill(
                         checked = persistAmplification,
                         enabled = true,
-                        onPill = com.nuvio.tv.ui.v2.components.arcShowsPill(persistFocused)
+                        onPill = com.nuvio.tv.ui.v2.components.arcShowsPill(persistFocused),
+                        onSilver = persistFocused && arcLook() == ArcLook.OBSIDIAN
                     )
                 }
             }
@@ -756,7 +760,7 @@ private fun AdjustmentSection(
             Text(
                 text = extraText,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.66f)
+                color = playerPanelGrey(Color.White.copy(alpha = 0.66f))
             )
         }
 
@@ -791,7 +795,7 @@ private fun AdjustmentSection(
         Text(
             text = helperText,
             style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.66f)
+            color = playerPanelGrey(Color.White.copy(alpha = 0.66f))
         )
     }
 }

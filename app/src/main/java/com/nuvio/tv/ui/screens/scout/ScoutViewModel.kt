@@ -23,6 +23,7 @@ import com.nuvio.tv.core.scout.ScoutPicksFinder
 import com.nuvio.tv.core.scout.ScoutTime
 import com.nuvio.tv.core.scout.ScoutTune
 import com.nuvio.tv.core.scout.ScoutWatch
+import com.nuvio.tv.core.scout.pickChoices
 import com.nuvio.tv.core.scout.scoutOrderPicks
 import com.nuvio.tv.core.scout.scoutKeepFitting
 import com.nuvio.tv.core.scout.scoutRegion
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -85,6 +87,8 @@ data class ScoutScreenState(
     val everyone: Set<String> = emptySet(),
     val rowLoading: Boolean = true,
     val nothing: Boolean = false,
+    /** Nothing to show because TMDB did not answer, not because of the choices. */
+    val unreachable: Boolean = false,
     val hero: ScoutShownPick? = null,
     /** What is known about the row's titles, so a tile and the top of the page give the same reason. */
     val details: Map<String, ScoutPickDetail> = emptyMap(),
@@ -174,10 +178,9 @@ class ScoutViewModel @Inject constructor(
     val country: String = scoutRegion()
 
     /** Where focus was, so a trip to a title page comes back to the same spot. */
-    var focusKey: String = SCOUT_FOCUS_FOR_YOU
-
-    /** Where focus has to land after the tabs change, whatever it brushes past on the way. */
-    var focusPending: String? = null
+    internal val focusSpot = ScoutFocusSpot(SCOUT_FOCUS_FOR_YOU)
+    var focusKey: String by focusSpot::key
+    var focusPending: String? by focusSpot::pending
 
     private var job: Job? = null
     private var heroJob: Job? = null
@@ -202,6 +205,9 @@ class ScoutViewModel @Inject constructor(
             if (!saved) finder.refreshPool()
             loadRow(0)
             if (saved) finder.refreshPool()
+        }
+        viewModelScope.launch {
+            store.profile.map { it.settings.pickChoices() }.distinctUntilChanged().drop(1).collect { reloadForChoices() }
         }
         viewModelScope.launch { artwork.changes.collect { redressRow() } }
         viewModelScope.launch { _state.update { it.copy(fromCountryOffered = finder.fromCountryOffered(country)) } }
@@ -232,6 +238,15 @@ class ScoutViewModel @Inject constructor(
             shown.clear()
             loadRow(0)
         }
+    }
+
+    /** Another minimum rating or something left out: the row follows at once. Anything else loads anew when it is opened. */
+    private fun reloadForChoices() {
+        building.values.toList().forEach { it.cancel() }
+        building.clear()
+        shown.clear()
+        val now = _state.value
+        if (now.tab != ScoutTab.Taste && !now.asking && now.moreLike == null) loadRow(0)
     }
 
     /** Resting on a tab shows it, the way Seasons work on a title's page. */
@@ -372,7 +387,7 @@ class ScoutViewModel @Inject constructor(
     private suspend fun warm(s: ScoutScreenState) {
         val picks = rowFor(s)
         val mood = s.answers.mood
-        if (s.kids && mood != null && picks.isEmpty()) _state.update { it.copy(emptyMoods = it.emptyMoods + s.moodKey(mood)) }
+        if (s.kids && mood != null && picks.isEmpty() && !finder.tmdbUnreachable) _state.update { it.copy(emptyMoods = it.emptyMoods + s.moodKey(mood)) }
         val top = picks.firstOrNull() ?: return
         coroutineScope {
             launch { finder.detail(top, s.answers.family)?.let { noteDetail(top.key, it) } }
@@ -405,7 +420,7 @@ class ScoutViewModel @Inject constructor(
             pick.key in ownPool && others.all { member -> member.pool?.picked.orEmpty().any { it.key == pick.key } }
         }.map { it.key }.toSet()
         _state.update {
-            it.copy(row = picks, rowTurn = nextRowTurn(it.row, picks, it.rowTurn), everyone = everyone, rowLoading = false, nothing = picks.isEmpty())
+            it.copy(row = picks, rowTurn = nextRowTurn(it.row, picks, it.rowTurn), everyone = everyone, rowLoading = false, nothing = picks.isEmpty(), unreachable = picks.isEmpty() && finder.tmdbUnreachable)
         }
         warmMoods()
         picks.firstOrNull()?.let { showHero(it) }
@@ -423,7 +438,7 @@ class ScoutViewModel @Inject constructor(
             answers.family
         )
         if (fresh.size < ROW_SIZE) fresh = (fresh + order(finder.fetch(answers, 1, relaxed = false), answers.family)).distinctBy { it.key }
-        if (fresh.size < ROW_SIZE / 2) fresh = (fresh + order(finder.fetch(answers, 1, relaxed = true), answers.family)).distinctBy { it.key }
+        if (fresh.size < ROW_SIZE / 2 && !finder.tmdbUnreachable) fresh = (fresh + order(finder.fetch(answers, 1, relaxed = true), answers.family)).distinctBy { it.key }
         if (answers.time != ScoutTime.QUICK_EPISODES && answers.time != ScoutTime.SHORT) return fresh.take(ROW_SIZE)
         val kept = ArrayList<ScoutPick>()
         var checks = 0

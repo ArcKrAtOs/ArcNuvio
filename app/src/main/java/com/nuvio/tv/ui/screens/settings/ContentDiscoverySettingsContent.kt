@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.SourcePinGuard
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -46,7 +47,9 @@ internal fun ContentDiscoverySettingsContent(
     showPlugins: Boolean,
     showCatalogOrder: Boolean,
     showCollections: Boolean,
-    initialFocusRequester: FocusRequester?
+    initialFocusRequester: FocusRequester?,
+    /** The Sources page of the full menu; null keeps the page as Essential has it. */
+    sources: SourcesLinks? = null
 ) {
     var serverPage by rememberSaveable { mutableStateOf<String?>(null) }
     var lastOpenedRow by rememberSaveable { mutableStateOf(ContentDiscoveryRow.ADDONS) }
@@ -108,18 +111,28 @@ internal fun ContentDiscoverySettingsContent(
                 showCollections = showCollections,
                 initialFocusRequester = initialFocusRequester,
                 initialFocusRow = contentDiscoveryFocusRow(lastOpenedRow, showPlugins, showCatalogOrder, showCollections),
+                sources = sources,
                 serversFocusRequester = hubServersRequester
             )
-            SERVERS_PAGE -> MediaServersSettingsContent(
-                initialFocusRequester = serversRequester,
-                onOpenServer = { openPage(it) }
-            )
-            else -> MediaServerSettingsContent(
-                connectionId = page,
-                initialFocusRequester = serverRequester,
-                onOpenServer = { openPage(it) },
-                onBack = { openPage(SERVERS_PAGE) }
-            )
+            else -> SourcePinGuard(
+                page = stringResource(R.string.settings_media_servers),
+                onCancel = { openPage(null) },
+                paneFocus = if (page == SERVERS_PAGE) serversRequester else serverRequester
+            ) {
+                if (page == SERVERS_PAGE) {
+                    MediaServersSettingsContent(
+                        initialFocusRequester = serversRequester,
+                        onOpenServer = { openPage(it) }
+                    )
+                } else {
+                    MediaServerSettingsContent(
+                        connectionId = page,
+                        initialFocusRequester = serverRequester,
+                        onOpenServer = { openPage(it) },
+                        onBack = { openPage(SERVERS_PAGE) }
+                    )
+                }
+            }
         }
     }
 }
@@ -137,10 +150,12 @@ private fun ContentDiscoveryHub(
     showCollections: Boolean,
     initialFocusRequester: FocusRequester?,
     initialFocusRow: ContentDiscoveryRow,
-    serversFocusRequester: FocusRequester
+    serversFocusRequester: FocusRequester,
+    sources: SourcesLinks?
 ) {
+    val returnLink = sources?.let { it.where + it.picks }?.firstOrNull { it.opens != null && it.opens == sources.returnTo }
     fun Modifier.initialFocus(row: ContentDiscoveryRow): Modifier =
-        if (initialFocusRequester != null && row == initialFocusRow) focusRequester(initialFocusRequester) else this
+        if (initialFocusRequester != null && row == initialFocusRow && returnLink == null) focusRequester(initialFocusRequester) else this
 
     val hubScrollState = rememberScrollState()
     Box(modifier = Modifier.fillMaxSize()) {
@@ -151,12 +166,12 @@ private fun ContentDiscoveryHub(
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             SettingsDetailHeader(
-                title = stringResource(R.string.settings_content_discovery),
-                subtitle = stringResource(R.string.settings_content_discovery_subtitle)
+                title = stringResource(if (sources != null) R.string.settings_menu_sources else R.string.settings_content_discovery),
+                subtitle = stringResource(if (sources != null) R.string.settings_menu_sources_sub else R.string.settings_content_discovery_subtitle)
             )
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.settings_content_discovery_section_sources)
+                title = stringResource(if (sources != null) R.string.settings_group_where else R.string.settings_content_discovery_section_sources)
             ) {
                 SettingsActionRow(
                     title = stringResource(R.string.addon_title),
@@ -172,6 +187,7 @@ private fun ContentDiscoveryHub(
                     leadingIcon = Icons.Default.Dns,
                     modifier = Modifier.focusRequester(serversFocusRequester).initialFocus(ContentDiscoveryRow.SERVERS)
                 )
+                AllowedServersRow(neighbour = serversFocusRequester)
                 if (showPlugins) {
                     SettingsActionRow(
                         title = stringResource(R.string.plugin_title),
@@ -180,6 +196,12 @@ private fun ContentDiscoveryHub(
                         leadingIcon = Icons.Default.Power,
                         modifier = Modifier.initialFocus(ContentDiscoveryRow.PLUGINS)
                     )
+                }
+                sources?.let { SettingsLinkRows(it.where, initialFocusRequester, returnLink) }
+            }
+            sources?.let {
+                SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = stringResource(R.string.settings_group_picks)) {
+                    SettingsLinkRows(it.picks, initialFocusRequester, returnLink)
                 }
             }
             if (showCatalogOrder || showCollections) {
@@ -207,7 +229,7 @@ private fun ContentDiscoveryHub(
                     }
                 }
             }
-            SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            if (sources == null) SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
                     title = stringResource(R.string.party_title),
                     subtitle = stringResource(R.string.party_settings_row_subtitle),
@@ -238,3 +260,6 @@ internal fun contentDiscoveryFocusRow(
 
 private const val SERVERS_PAGE = "servers"
 private const val FOCUS_ATTEMPTS = 10
+
+/** The rows the Sources page has besides add-ons, media servers and plugins. */
+internal data class SourcesLinks(val where: List<SettingsLink>, val picks: List<SettingsLink>, val returnTo: OpenedPage?)

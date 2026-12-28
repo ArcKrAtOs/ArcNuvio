@@ -2,8 +2,11 @@
 
 package com.nuvio.tv.ui.screens.account
 
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Button
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.nuvio.tv.ui.components.dialogButtons
+import com.nuvio.tv.ui.components.PageDropdownMenu
+import com.nuvio.tv.ui.light.ButtonDefaults
+import com.nuvio.tv.ui.light.Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -24,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
@@ -50,8 +52,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
+import com.nuvio.tv.ui.light.IconButton
+import com.nuvio.tv.ui.light.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -61,18 +63,17 @@ import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
-import com.nuvio.tv.ui.v2.components.arcSurface
 import com.nuvio.tv.ui.v2.components.arcLook
 import com.nuvio.tv.ui.v2.components.arcControlFocusContent
 import com.nuvio.tv.ui.v2.components.arcDrawsControl
 import com.nuvio.tv.ui.v2.components.arcControlOrOwn
-import com.nuvio.tv.ui.v2.components.SurfaceKind
 import com.nuvio.tv.ui.v2.components.ArcLook
 
 @Composable
 internal fun ServerOptionsMenuHost(
     viewModel: ServerConnectionViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    signOutPin: SignOutPinViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var expanded by remember { mutableStateOf(false) }
@@ -116,17 +117,11 @@ internal fun ServerOptionsMenuHost(
             )
         }
 
-        DropdownMenu(
+        PageDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            offset = DpOffset(x = 0.dp, y = 12.dp),
-            modifier = Modifier.width(320.dp)
-                .then(if (arcLook() != ArcLook.STANDARD) Modifier.arcSurface(SurfaceKind.PANEL, RoundedCornerShape(14.dp), NuvioTheme.colors.BackgroundCard) else Modifier),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = if (arcLook() != ArcLook.STANDARD) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-            tonalElevation = 0.dp,
-            shadowElevation = NuvioTheme.spacing.sm,
-            border = if (arcLook() != ArcLook.STANDARD) null else BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            width = 320.dp,
+            offset = DpOffset(x = 0.dp, y = 12.dp)
         ) {
             if (uiState.activeServer.isCustom) {
                 ServerMenuItem(
@@ -162,7 +157,7 @@ internal fun ServerOptionsMenuHost(
         ServerConnectionDialog(
             uiState = uiState,
             onDiscover = viewModel::discover,
-            onConnect = viewModel::connectDiscoveredServer,
+            onConnect = { signOutPin.before(viewModel::connectDiscoveredServer) },
             onDismiss = {
                 viewModel.resetDiscovery()
                 showConnectionDialog = false
@@ -174,7 +169,7 @@ internal fun ServerOptionsMenuHost(
         OfficialServerConfirmationDialog(
             isSwitching = uiState.isSwitching,
             error = uiState.error,
-            onConfirm = viewModel::useOfficialServer,
+            onConfirm = { signOutPin.before(viewModel::useOfficialServer) },
             onDismiss = {
                 if (!uiState.isSwitching) {
                     viewModel.resetDiscovery()
@@ -183,6 +178,7 @@ internal fun ServerOptionsMenuHost(
             }
         )
     }
+    SignOutPinQuestion(signOutPin)
 }
 
 @Composable
@@ -279,7 +275,7 @@ private fun ServerConnectionDialog(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogButtons().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             ServerDialogButton(
@@ -343,7 +339,7 @@ private fun ServerTrustConfirmationDialog(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogButtons().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             ServerDialogButton(
@@ -430,7 +426,7 @@ private fun OfficialServerConfirmationDialog(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogButtons().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             ServerDialogButton(

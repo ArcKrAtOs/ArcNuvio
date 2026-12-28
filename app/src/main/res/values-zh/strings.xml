@@ -113,7 +113,7 @@
     <string name="audio_surround_mode_manual">手动</string>
     <string name="audio_surround_mode_manual_desc">逐个格式选择音频系统能否解码。自动报告有误时使用。</string>
     <string name="audio_surround_tv_arc_soundbar">声音经电视传到 Soundbar (ARC)</string>
-    <string name="audio_surround_tv_arc_soundbar_sub">Soundbar 不支持的格式以 Dolby Digital 5.1 发送，其他解码后的声音以立体声发送。Dolby Digital 和 Dolby Digital Plus 直接穿透，不做改动。</string>
+    <string name="audio_surround_tv_arc_soundbar_sub">如果 Soundbar 使用 eARC，请保持关闭。Soundbar 不支持的格式以 Dolby Digital 5.1 发送，其他解码后的声音以立体声发送。Dolby Digital 和 Dolby Digital Plus 直接穿透，不做改动。</string>
     <string name="audio_surround_allow_ac3">接收器支持 Dolby Digital (AC-3)</string>
     <string name="audio_surround_allow_ac3_sub">关闭后由应用将 AC-3 解码为 PCM。仅当接收器或电视无法解码 AC-3 时才关闭。</string>
     <string name="audio_surround_allow_eac3">接收器支持 Dolby Digital Plus (E-AC-3)</string>
@@ -123,7 +123,7 @@
     <string name="audio_surround_allow_dts">接收器支持 DTS</string>
     <string name="audio_surround_allow_dts_sub">关闭后将 DTS 解码为 PCM。如果接收器或电视无法解码 DTS，请关闭 - 部分电视已不再提供 DTS 授权。</string>
     <string name="audio_surround_allow_dtshd">接收器支持 DTS-HD</string>
-    <string name="audio_surround_allow_dtshd_sub">涵盖 DTS-HD MA、HRA 和 DTS:X。关闭后解码为 PCM 并失去 DTS:X。如果接收器支持 DTS 但不支持 DTS-HD，请关闭。</string>
+    <string name="audio_surround_allow_dtshd_sub">涵盖 DTS-HD MA、HRA 和 DTS:X。关闭后尽可能发送普通 DTS，否则发送 PCM，并失去 DTS:X。如果接收器支持 DTS 但不支持 DTS-HD，请关闭。</string>
     <string name="audio_surround_transcode_denied">将已拒绝的格式转码为 AC-3</string>
     <string name="audio_surround_transcode_denied_sub">将上方已关闭的格式重新编码为 Dolby Digital 5.1 而非 PCM。适用于仅支持双声道 PCM 的接收器；如果您的接收器支持多声道 PCM，请保持关闭。</string>
     <string name="audio_surround_channel_target">解码声道目标</string>
@@ -1387,9 +1387,9 @@
     <string name="proxy_failed_unreachable">Arc 无法连接代理。请检查地址、端口和类型。</string>
     <string name="proxy_failed_rejected">代理拒绝了用户名或密码。</string>
     <string name="player_error_card_proxy_unreachable_title">Arc 无法连接您的代理</string>
-    <string name="player_error_card_proxy_unreachable">流会通过您的代理 (%1$s)，但无法连接，因此没有绕过代理发送任何内容。请检查代理，或在“设置，高级”中关闭流代理。</string>
+    <string name="player_error_card_proxy_unreachable">流会通过您的代理 (%1$s)，但无法连接，因此没有绕过代理发送任何内容。请检查代理，或在“设置”中关闭流代理。</string>
     <string name="player_error_card_proxy_rejected_title">您的代理拒绝了 Arc</string>
-    <string name="player_error_card_proxy_rejected">您的代理 (%1$s) 拒绝了用户名或密码。请在“设置，高级，流代理”中检查。</string>
+    <string name="player_error_card_proxy_rejected">您的代理 (%1$s) 拒绝了用户名或密码。请在“设置，流代理”中检查。</string>
     <string name="player_error_card_proxy_mpv_title">MPV 无法使用 SOCKS5 代理</string>
     <string name="player_error_card_proxy_mpv">流代理已设为 SOCKS5，MPV 播放器无法使用，因此未打开此来源。请用 ExoPlayer 播放，或改用 HTTP 代理。</string>
 </resources>

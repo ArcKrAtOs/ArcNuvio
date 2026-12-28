@@ -185,6 +185,9 @@ object StreamPrefetchCache {
         return finishingJob?.takeIf { finishingKey == key && it.isActive }
     }
 
+    /** Whether a search for this [keyOf] key is still running. */
+    fun isRunning(key: String): Boolean = synchronized(lock) { runningForLocked(key) != null }
+
     fun keyOf(type: String, videoId: String, season: Int?, episode: Int?): String {
         return (currentProfile()?.toString() ?: "unbound") + "|" + type + "|" + videoId + "|" + (season ?: -1) + "|" + (episode ?: -1)
     }
@@ -619,7 +622,9 @@ object StreamPrefetchCache {
         priorityBingeGroup: String? = null,
         preferredPluginOnly: Boolean = false,
         continuePluginOnly: Boolean = false,
-        contentId: String? = null
+        contentId: String? = null,
+        /** Told before a kept list is handed out: every source but the ones only Play may ask has answered. */
+        onKeptList: () -> Unit = {}
     ): Flow<NetworkResult<List<AddonStreams>>> {
         // A user refresh must bypass BOTH caches -- this
         // prefetch layer (hit/join below) AND the repository session cache
@@ -655,6 +660,7 @@ object StreamPrefetchCache {
                     return@flow
                 }
                 emit(NetworkResult.Loading)
+                onKeptList()
                 emit(NetworkResult.Success(hitData))
                 emitPlayOnlySources(hitData, type, videoId, season, episode, contentId)
             }

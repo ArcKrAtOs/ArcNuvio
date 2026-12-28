@@ -32,9 +32,12 @@ data class BackupListItem(val file: SavedBackup, val document: BackupDocument?)
 sealed interface BackupDialog {
     data object WhereFrom : BackupDialog
     data class Saved(val saved: BackupSaved) : BackupDialog
+    /** The older backups a new one takes the place of. */
+    data class Replace(val items: List<BackupListItem>) : BackupDialog
     data class Choose(val items: List<BackupListItem>) : BackupDialog
-    data class Phone(val saving: Boolean, val qr: Bitmap?, val url: String) : BackupDialog
-    data class Restore(val document: BackupDocument) : BackupDialog
+    data class Phone(val saving: Boolean, val qr: Bitmap?, val url: String, val code: String) : BackupDialog
+    /** [limitsStay]: a rating limit on this box is stricter than the backup's. */
+    data class Restore(val document: BackupDocument, val limitsStay: Boolean) : BackupDialog
     data class Message(val text: String) : BackupDialog
 }
 
@@ -68,6 +71,9 @@ class BackupViewModel @Inject constructor(
     val isSignedIn: Boolean get() = manager.isSignedIn
 
     private var server: BackupServer? = null
+
+    /** The PIN of the backup that waits for a yes on [BackupDialog.Replace]. */
+    private var waitingPin: String? = null
     private val logoBytes: ByteArray? by lazy { context.readAppLogoBytes() }
 
     init {
@@ -78,7 +84,7 @@ class BackupViewModel @Inject constructor(
                 if (document != null && (_state.value.dialog as? BackupDialog.Phone)?.saving == false) {
                     val finished = server
                     server = null
-                    _state.update { it.copy(dialog = BackupDialog.Restore(document)) }
+                    openRestore(document)
                     delay(1000)
                     finished?.stop()
                 }
@@ -156,7 +162,27 @@ class BackupViewModel @Inject constructor(
     private fun runBackup(pin: String?) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
-            val result = runCatching { manager.backUp(pin) }
+            val going = runCatching { manager.pushedOutByNew(withPasswords = pin != null) }.getOrDefault(emptyList())
+            if (going.isEmpty()) {
+                saveBackup(pin)
+            } else {
+                waitingPin = pin
+                _state.update { it.copy(busy = false, dialog = BackupDialog.Replace(going.map { (file, document) -> BackupListItem(file, document) })) }
+            }
+        }
+    }
+
+    fun replaceOlder() {
+        val pin = waitingPin
+        val agreed = (_state.value.dialog as? BackupDialog.Replace)?.items.orEmpty().map { it.file.id }.toSet()
+        waitingPin = null
+        _state.update { it.copy(dialog = null, busy = true) }
+        saveBackup(pin, agreed)
+    }
+
+    private fun saveBackup(pin: String?, agreed: Set<String> = emptySet()) {
+        viewModelScope.launch {
+            val result = runCatching { manager.backUp(pin, agreed) }
             _state.update { it.copy(busy = false) }
             result.onSuccess { saved ->
                 refresh()
@@ -188,7 +214,14 @@ class BackupViewModel @Inject constructor(
             android.util.Log.w(com.nuvio.tv.core.backup.BackupLog.TAG, "pick: the chosen backup could not be read")
             showMessage(context.getString(R.string.backup_error_read))
         }
-        else _state.update { it.copy(dialog = BackupDialog.Restore(document)) }
+        else viewModelScope.launch { openRestore(document) }
+    }
+
+    private suspend fun openRestore(document: BackupDocument) {
+        val before = _state.value.dialog
+        val limitsStay = manager.keepsStricterLimit(document)
+        // Closed meanwhile.
+        _state.update { if (it.dialog === before) it.copy(dialog = BackupDialog.Restore(document, limitsStay)) else it }
     }
 
     fun openPhone(saving: Boolean) {
@@ -205,8 +238,8 @@ class BackupViewModel @Inject constructor(
             return
         }
         server = started
-        val url = "http://$ip:${started.listeningPort}/?k=${started.key}"
-        _state.update { it.copy(dialog = BackupDialog.Phone(saving, QrCodeGenerator.generate(url, 512), url)) }
+        val url = "http://$ip:${started.listeningPort}"
+        _state.update { it.copy(dialog = BackupDialog.Phone(saving, QrCodeGenerator.generate(started.qrLink(url), 512), url, started.code)) }
     }
 
     fun restore(document: BackupDocument, parts: Set<BackupPart>, sections: Set<String>) {
@@ -238,6 +271,7 @@ class BackupViewModel @Inject constructor(
     fun dismissDialog() {
         if (_state.value.dialog is BackupDialog.Phone) stopServer()
         manager.clearReceived()
+        waitingPin = null
         _state.update { it.copy(dialog = null) }
         refresh()
     }

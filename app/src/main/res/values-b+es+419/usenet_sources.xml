@@ -127,7 +127,6 @@
     <string name="usenet_phone_none">Todavía ninguno.</string>
     <string name="usenet_phone_keep_secret">Guardado. Déjalo en blanco para conservarlo.</string>
     <string name="usenet_phone_saved">Guardado en la TV.</string>
-    <string name="usenet_phone_link_expired">Este enlace ya no es válido. Vuelve a escanear el código QR en la TV.</string>
     <string name="usenet_phone_secret_needed">Vuelve a escribir la contraseña o la clave de API: una guardada solo se usa para el servidor para el que se guardó.</string>
     <string name="usenet_phone_unavailable">La TV no pudo guardarlo. Deja abierta la configuración de Usenet, en el mismo perfil, y vuelve a intentarlo.</string>
     <string name="usenet_sources_save_error">No se pudieron cargar ni guardar las fuentes de Usenet. Revisa el almacenamiento del dispositivo y vuelve a intentarlo.</string>
@@ -275,7 +274,7 @@
     <string name="usenet_filter_excluded">Excluido</string>
     <string name="usenet_filter_excluded_hint">Oculta las versiones que coincidan con cualquiera de los valores seleccionados.</string>
     <string name="usenet_filter_included">Incluido</string>
-    <string name="usenet_filter_included_hint">Conserva las coincidencias junto con otros filtros de categoría, tamaño y antigüedad. También se aplican las comprobaciones de contraseña, las reglas del perfil y el límite de resultados.</string>
+    <string name="usenet_filter_included_hint">Conserva las coincidencias aunque los otros filtros de categoría, tamaño y antigüedad las descarten. Se siguen aplicando las comprobaciones de contraseña, las reglas del perfil de ordenamiento y el límite de resultados.</string>
     <string name="usenet_filter_preferred">Preferido</string>
     <string name="usenet_filter_preferred_hint">Elige los valores que quieras priorizar y luego establece su orden de preferencia.</string>
     <string name="usenet_filter_resolution">Resolución</string>

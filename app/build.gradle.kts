@@ -16,6 +16,9 @@ import java.net.URI
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 
 // Copies the per-API dex metadata (.dm) files AGP builds next to the binary ART profile into the APK's assets, so the
 // in-app updater can install the next version together with its profile and have it compiled at install time.
@@ -43,6 +46,34 @@ abstract class EmbedUpdateDexMetadataTask : DefaultTask() {
         }
         target.resolve("index.properties").writeText(indexLines.joinToString("\n", postfix = "\n"))
     }
+}
+
+/** Tools that watch memory slow Arc down and copy what it holds into files. They belong in a debug copy only. */
+abstract class CheckReleaseLibrariesTask : DefaultTask() {
+    @get:Input
+    abstract val libraries: ListProperty<String>
+
+    @get:Input
+    abstract val forbiddenGroups: ListProperty<String>
+
+    @get:Input
+    abstract val leakWatch: Property<Boolean>
+
+    @TaskAction
+    fun check() {
+        if (leakWatch.get()) throw GradleException("arcLeakWatch is on: that is for a debug copy, never for $name")
+        val found = libraries.get().filter { it.substringBefore(':') in forbiddenGroups.get() }
+        if (found.isNotEmpty()) throw GradleException("Not allowed outside a debug copy: ${found.joinToString()}")
+    }
+}
+
+fun libraryNames(root: ResolvedComponentResult): List<String> {
+    val seen = linkedSetOf(root)
+    val waiting = ArrayDeque(seen)
+    while (waiting.isNotEmpty()) {
+        waiting.removeFirst().dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { if (seen.add(it.selected)) waiting.add(it.selected) }
+    }
+    return seen.mapNotNull { (it.id as? ModuleComponentIdentifier)?.displayName }.sorted()
 }
 
 fun parseBooleanProperty(value: String?): Boolean {
@@ -155,6 +186,8 @@ android {
         buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${localProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")
         buildConfigField("String", "TRAKT_CLIENT_ID", "\"${localProperties.getProperty("TRAKT_CLIENT_ID", "")}\"")
         buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${localProperties.getProperty("TRAKT_CLIENT_SECRET", "")}\"")
+        buildConfigField("String", "TRAKT_PREVIOUS_CLIENT_ID", "\"${localProperties.getProperty("TRAKT_PREVIOUS_CLIENT_ID", "")}\"")
+        buildConfigField("String", "TRAKT_PREVIOUS_CLIENT_SECRET", "\"${localProperties.getProperty("TRAKT_PREVIOUS_CLIENT_SECRET", "")}\"")
         buildConfigField("String", "TRAKT_API_URL", "\"${localProperties.getProperty("TRAKT_API_URL", "https://api.trakt.tv/")}\"")
         buildConfigField("String", "TRAKT_REDIRECT_URI", "\"${localProperties.getProperty("TRAKT_REDIRECT_URI", "urn:ietf:wg:oauth:2.0:oob")}\"")
         buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_CLIENT_ID")))
@@ -193,7 +226,6 @@ android {
         buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(localProperties.getProperty("SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
         buildConfigField("String", "SUPPORT_URL", buildConfigString(localProperties.getProperty("SUPPORT_URL", "https://nuvio.tv/support")))
         buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", "")}\"")
-        buildConfigField("String", "UNIQUE_CONTRIBUTIONS_BASE_URL", "\"${localProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", "")}\"")
         buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(localProperties.getProperty("PLAYBACK_REPORTS_BASE_URL", "")))
         buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(localProperties.getProperty("REPORTS_SIGNING_KEY", "")))
         buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
@@ -256,7 +288,6 @@ android {
             buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
             buildConfigField("String", "SUPPORT_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORT_URL", "https://nuvio.tv/support")))
             buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${devProperties.getProperty("AVATAR_PUBLIC_BASE_URL", localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", ""))}\"")
-            buildConfigField("String", "UNIQUE_CONTRIBUTIONS_BASE_URL", "\"${devProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", localProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", ""))}\"")
             buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "PLAYBACK_REPORTS_BASE_URL")))
             buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "REPORTS_SIGNING_KEY")))
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${devProperties.getProperty("PREMIUMIZE_CLIENT_ID", localProperties.getProperty("PREMIUMIZE_CLIENT_ID", ""))}\"")
@@ -290,7 +321,6 @@ android {
             buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(localProperties.getProperty("SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
             buildConfigField("String", "SUPPORT_URL", buildConfigString(localProperties.getProperty("SUPPORT_URL", "https://nuvio.tv/support")))
             buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", "")}\"")
-            buildConfigField("String", "UNIQUE_CONTRIBUTIONS_BASE_URL", "\"${localProperties.getProperty("UNIQUE_CONTRIBUTIONS_BASE_URL", "")}\"")
             buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(localProperties.getProperty("PLAYBACK_REPORTS_BASE_URL", "")))
             buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(localProperties.getProperty("REPORTS_SIGNING_KEY", "")))
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
@@ -391,6 +421,16 @@ android {
 }
 
 androidComponents {
+    onVariants { variant ->
+        if (variant.buildType == "debug") return@onVariants
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val checkLibraries = tasks.register<CheckReleaseLibrariesTask>("check${variantName}Libraries") {
+            libraries.set(variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map(::libraryNames))
+            forbiddenGroups.set(listOf("com.squareup.leakcanary"))
+            leakWatch.set(providers.gradleProperty("arcLeakWatch").map(::parseBooleanProperty).orElse(false))
+        }
+        tasks.matching { it.name == "pre${variantName}Build" }.configureEach { dependsOn(checkLibraries) }
+    }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         // AGP makes no ART profile for debuggable variants, and ART ignores .dm files for them anyway.

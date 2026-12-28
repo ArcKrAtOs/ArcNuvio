@@ -1411,6 +1411,7 @@ object FrameRateUtils {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            .apply { interceptors().add(0, NativeProbeGate.recorder) }
             .build()
     }
 
@@ -2292,6 +2293,43 @@ object FrameRateUtils {
         )
     }
 
+    private const val INTERLACE_HEAD_BYTES = 4 * 1024 * 1024
+
+    private fun localFileInterlaced(file: java.io.File): Boolean {
+        if (hasEbmlHeader(file)) {
+            val fromHead = runCatching {
+                val size = minOf(file.length(), INTERLACE_HEAD_BYTES.toLong()).toInt()
+                val head = ByteArray(size)
+                java.io.RandomAccessFile(file, "r").use { it.readFully(head) }
+                MatroskaAfrProbe.videoInterlaceFromHead(head)
+            }.getOrNull()
+            if (fromHead != null) return fromHead
+        }
+        return runCatching {
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(file.absolutePath)
+                (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+                    .firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                    ?.let { mediaFormatInterlaced(it) } == true
+            } finally {
+                extractor.release()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun mediaFormatInterlaced(format: android.media.MediaFormat): Boolean {
+        val mime = format.getString(android.media.MediaFormat.KEY_MIME)
+        val setup = listOf("csd-0", "csd-1").mapNotNull { key ->
+            runCatching { format.getByteBuffer(key) }.getOrNull()?.let { buffer ->
+                val copy = buffer.duplicate()
+                copy.rewind()
+                ByteArray(copy.remaining()).also { copy.get(it) }
+            }
+        }
+        return VideoInterlace.isInterlaced(mime, setup)
+    }
+
     internal fun detectFrameRateWithNextLibFromLocalFile(
         context: Context,
         file: java.io.File
@@ -2323,39 +2361,6 @@ object FrameRateUtils {
         return null
     }
 
-    private const val INTERLACE_HEAD_BYTES = 4 * 1024 * 1024
-
-    private fun localFileInterlaced(file: java.io.File): Boolean = runCatching {
-        if (hasEbmlHeader(file)) {
-            val size = minOf(file.length(), INTERLACE_HEAD_BYTES.toLong()).toInt()
-            val head = ByteArray(size)
-            java.io.RandomAccessFile(file, "r").use { it.readFully(head) }
-            MatroskaAfrProbe.parseVideoInterlaceFromHead(head)
-        } else {
-            val extractor = MediaExtractor()
-            try {
-                extractor.setDataSource(file.absolutePath)
-                (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
-                    .firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
-                    ?.let { mediaFormatInterlaced(it) } == true
-            } finally {
-                extractor.release()
-            }
-        }
-    }.getOrDefault(false)
-
-    private fun mediaFormatInterlaced(format: android.media.MediaFormat): Boolean {
-        val mime = format.getString(android.media.MediaFormat.KEY_MIME)
-        val setup = listOf("csd-0", "csd-1").mapNotNull { key ->
-            runCatching { format.getByteBuffer(key) }.getOrNull()?.let { buffer ->
-                val copy = buffer.duplicate()
-                copy.rewind()
-                ByteArray(copy.remaining()).also { copy.get(it) }
-            }
-        }
-        return VideoInterlace.isInterlaced(mime, setup)
-    }
-
     private fun detectFrameRateWithNextLib(
         context: Context,
         sourceUrl: String,
@@ -2383,7 +2388,7 @@ object FrameRateUtils {
         candidates.forEach { candidateUrl ->
             var mediaInfo: MediaInfo? = null
             try {
-                val uri = Uri.parse(candidateUrl)
+                val uri = Uri.parse(NativeProbeGate.addressForNextLib(candidateUrl) ?: return@forEach)
                 val builder = MediaInfoBuilder().from(context = context, uri = uri)
                 mediaInfo = builder.build() ?: return@forEach
 
@@ -2416,6 +2421,7 @@ object FrameRateUtils {
         allowTimestampSampling: Boolean = true,
         isCancelled: () -> Boolean = NEVER_CANCELLED
     ): FrameRateDetection? {
+        if (NativeProbeGate.checkedAddress(sourceUrl) == null) return null
         val safeHeaders = headers
         val extractor = MediaExtractor()
         // MediaExtractor.setDataSource() is a blocking native call

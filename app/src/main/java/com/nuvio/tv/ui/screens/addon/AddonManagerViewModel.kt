@@ -13,6 +13,7 @@ import com.nuvio.tv.core.sync.homeLegacyDisabledCatalogKey
 import com.nuvio.tv.core.sync.isDeviceOnlyCatalogKey
 import com.nuvio.tv.core.sync.withLocalDeviceOnlyDisabled
 import com.nuvio.tv.core.sync.withLocalServerKeys
+import com.nuvio.tv.core.sync.withRowsNotShown
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.AddonConfigServer
@@ -515,13 +516,14 @@ class AddonManagerViewModel @Inject constructor(
         }
 
         val url = "http://$ip:${activeServer.listeningPort}"
-        val qrBitmap = QrCodeGenerator.generate(url, 512)
+        val qrBitmap = QrCodeGenerator.generate(activeServer.qrLink(url), 512)
 
         _uiState.update {
             it.copy(
                 isQrModeActive = true,
                 qrCodeBitmap = qrBitmap,
                 serverUrl = url,
+                serverCode = activeServer.code,
                 error = null
             )
         }
@@ -534,6 +536,7 @@ class AddonManagerViewModel @Inject constructor(
                 isQrModeActive = false,
                 qrCodeBitmap = null,
                 serverUrl = null,
+                serverCode = null,
                 pendingChange = null
             )
         }
@@ -826,7 +829,8 @@ class AddonManagerViewModel @Inject constructor(
                 it.copy(
                     isQrModeActive = false,
                     qrCodeBitmap = null,
-                    serverUrl = null
+                    serverUrl = null,
+                    serverCode = null
                 )
             }
         }
@@ -863,8 +867,11 @@ class AddonManagerViewModel @Inject constructor(
             .distinct()
             .toList()
             .withLocalServerKeys(homeCatalogOrderKeys)
+            .withRowsNotShown(homeCatalogOrderKeys, allValidOrderKeys)
+        val rowsNotShown = validCatalogOrder.toSet() - allValidOrderKeys
         val validDisabledCatalogs = withLocalDeviceOnlyDisabled(
-            pending.proposedDisabledCatalogKeys.filter { it in availableDisableKeys },
+            pending.proposedDisabledCatalogKeys.filter { it in availableDisableKeys } +
+                disabledHomeCatalogKeys.filter { it in rowsNotShown },
             disabledHomeCatalogKeys
         )
 

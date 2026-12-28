@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.domain.model.ScoreSource
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -81,7 +83,7 @@ import com.nuvio.tv.ui.util.recompositionHighlighter
 import coil3.request.transitionFactory
 import com.nuvio.tv.R
 import kotlinx.coroutines.delay
-import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
+import com.nuvio.tv.ui.components.ScoreSourceLabel
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.LocalNoirPosters
 import com.nuvio.tv.ui.components.noirHeroFilter
@@ -175,10 +177,8 @@ internal fun ModernHeroMediaLayer(
     requestHeightPx: Int,
     onVideoPlaneChosen: (TrailerVideoPlane) -> Unit = {}
 ) {
-    val latestShouldPlay = rememberUpdatedState(shouldPlayHeroTrailer)
-    val latestTrailerRendered = rememberUpdatedState(heroTrailerFirstFrameRendered)
-    val shouldPlay by remember { derivedStateOf { latestShouldPlay.value() } }
-    val trailerRendered by remember { derivedStateOf { latestTrailerRendered.value() } }
+    val shouldPlay by rememberFollowedFlag(shouldPlayHeroTrailer)
+    val trailerRendered by rememberFollowedFlag(heroTrailerFirstFrameRendered)
     val transitionProgressState = animateFloatAsState(
         targetValue = if (shouldPlay && trailerRendered) 1f else 0f,
         animationSpec = tween(durationMillis = 480),
@@ -247,8 +247,9 @@ internal fun ModernHeroMediaLayer(
                 alpha = if (featheredTrailer) 1f else 1f - transitionProgressState.value
             }.then(if (liveTrailerGlass) Modifier else Modifier.v2GlassSource())
         )
-        if (shouldPlay) {
-            val trailerUrlVal = heroTrailerUrl()
+        // The flag goes out a frame after the address does: no player is built for that frame.
+        val trailerUrlVal = if (shouldPlay) heroTrailerUrl() else null
+        if (trailerUrlVal != null) {
             val playbackKeyVal = heroTrailerPlaybackKey()
             val audioUrlVal = heroTrailerAudioUrl()
             val mutedVal = muted()
@@ -468,6 +469,7 @@ internal fun HeroTitleBlock(
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
     descriptionAutoScrollEnabled: Boolean = false,
+    logoHeight: androidx.compose.ui.unit.Dp = 100.dp,
     modifier: Modifier = Modifier
 ) {
     // The providers read hero state that is rewritten on every focus move, often with an equal
@@ -516,10 +518,20 @@ internal fun HeroTitleBlock(
             mdbListShowOnHero = mdbListShowOnHero,
             mdbListRatingOrder = mdbListRatingOrder,
             trailerPlaying = trailerPlaying,
-            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled
+            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
+            logoHeight = logoHeight
         )
     }
 }
+
+/** The facts line may run past the description's column, so a long date or running time doesn't cut the kind of title. */
+private fun Modifier.heroFactsWidth(): Modifier = layout { measurable, constraints ->
+    val column = constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (column * HERO_FACTS_WIDTH).toInt()))
+    layout(column, placeable.height) { placeable.placeRelative(0, 0) }
+}
+
+private const val HERO_FACTS_WIDTH = 1.35f
 
 @Composable
 private fun HeroTitleContent(
@@ -532,10 +544,10 @@ private fun HeroTitleContent(
     mdbListShowOnHero: Boolean = false,
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
-    descriptionAutoScrollEnabled: Boolean = false
+    descriptionAutoScrollEnabled: Boolean = false,
+    logoHeight: androidx.compose.ui.unit.Dp = 100.dp
 ) {
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val descriptionScale = if (portraitMode) 0.90f else 1f
     val titleScale = if (portraitMode) 0.92f else 1f
     val metaScale = 1f
     val titleSpacing = NuvioTheme.spacing.sm * titleScale
@@ -543,32 +555,20 @@ private fun HeroTitleContent(
     val imdbMetaSpacing = NuvioTheme.spacing.xs * metaScale
     val context = LocalContext.current
     val density = LocalDensity.current
-    val headlineLarge = MaterialTheme.typography.headlineLarge
     val labelMedium = MaterialTheme.typography.labelMedium
-    val bodyMedium = MaterialTheme.typography.bodyMedium
     val logoMaxWidthPx = remember(density) { with(density) { 220.dp.roundToPx() } }
     val logoHeightPx = remember(density) { with(density) { 100.dp.roundToPx() } }
 
-    // Same idea as in HeroTitleBlock: only a flip of the result should recompose this content.
-    val latestTrailerPlaying = rememberUpdatedState(trailerPlaying)
-    val trailerPlayingValue by remember { derivedStateOf { latestTrailerPlaying.value() } }
+    // Only a flip of the result should recompose this content.
+    val trailerPlayingValue by rememberFollowedFlag(trailerPlaying)
     val metaAlpha by animateFloatAsState(
         targetValue = if (trailerPlayingValue) 0f else 1f,
         animationSpec = tween(durationMillis = 480),
         label = "heroMetaFade"
     )
-    val scaledTitleStyle = remember(headlineLarge, titleScale) {
-        headlineLarge.copy(
-            fontSize = headlineLarge.fontSize * titleScale,
-            lineHeight = headlineLarge.lineHeight * titleScale
-        )
-    }
-    val scaledDescriptionStyle = remember(bodyMedium, descriptionScale) {
-        bodyMedium.copy(
-            fontSize = bodyMedium.fontSize * descriptionScale,
-            lineHeight = bodyMedium.lineHeight * descriptionScale
-        )
-    }
+    val scaledTitleStyle = heroTitleTextStyle(portraitMode)
+    val scaledDescriptionStyle = heroDescriptionTextStyle(portraitMode)
+    val page = LocalLayoutDirection.current
 
     val scoutReason = preview.secondaryHighlightText?.trim()?.takeIf { it.isNotBlank() }
     val hasScoutLine = scoutReason != null
@@ -595,7 +595,7 @@ private fun HeroTitleContent(
         com.nuvio.tv.ui.v2.atmosphere.AtmosphereGreeting(Modifier.graphicsLayer { alpha = metaAlpha })
         // Text remains readable on logo failure/timeout; both choices occupy the same slot.
         val asText = com.nuvio.tv.ui.components.titlesAsText()
-        val titleSlot = if (asText) Modifier.heightIn(min = 100.dp) else Modifier.height(100.dp)
+        val titleSlot = if (asText) Modifier.heightIn(min = logoHeight) else Modifier.height(logoHeight)
         Box(titleSlot.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             if (preparedLogo != null && !asText) {
                 Image(
@@ -639,8 +639,8 @@ private fun HeroTitleContent(
         val statusBadge = secondaryMeta.status
         val secondaryDetails = secondaryMeta.details
         val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null
-        val hasImdbRatingForLayout = !preview.imdbText.isNullOrBlank()
-        val hasMdbListRatings = mdbListShowOnHero && preview.mdbListRatings != null && !preview.mdbListRatings.isEmpty()
+        val hasImdbRatingForLayout = showImdbRatings && !preview.imdbText.isNullOrBlank()
+        val hasMdbListRatings = showImdbRatings && mdbListShowOnHero && preview.mdbListRatings != null && !preview.mdbListRatings.isEmpty()
         // When MDBList ratings are shown, don't reserve space for standalone IMDb badge.
         val reserveImdbInPrimary = !hasMdbListRatings && !preview.isSeries && !hasSecondaryBadge && hasImdbRatingForLayout
         val reserveImdbInPrimaryWithHighlight = reserveImdbInPrimary && secondaryHighlightText == null
@@ -651,7 +651,7 @@ private fun HeroTitleContent(
 
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .heroFactsWidth()
                 .graphicsLayer { alpha = metaAlpha },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(metaSpacing)
@@ -717,6 +717,7 @@ private fun HeroTitleContent(
                     if (reserveImdbInPrimaryWithHighlight) {
                         HeroImdbMeta(
                             imdbText = preview.imdbText.orEmpty(),
+                            source = preview.scoreSource,
                             textStyle = labelMedium,
                             textColor = NuvioTheme.colors.TextSecondary,
                             logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -781,6 +782,7 @@ private fun HeroTitleContent(
                 if (reserveImdbInSecondary) {
                     HeroImdbMeta(
                         imdbText = preview.imdbText.orEmpty(),
+                        source = preview.scoreSource,
                         textStyle = labelMedium,
                         textColor = NuvioTheme.colors.TextSecondary,
                         logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -832,14 +834,18 @@ private fun HeroTitleContent(
         // The block sits on the rows and grows upwards, so a short description leaves no gap above them.
         // Weighted, the description is measured last and gives up lines first when the hero is short.
         preview.description?.takeIf { it.isNotBlank() }?.let { description ->
+            val direction = remember(description) { description.contentTextDirection() }
             AutoScrollingText(
                 text = description,
-                style = scaledDescriptionStyle.copy(textDirection = description.contentTextDirection()),
+                style = scaledDescriptionStyle.copy(textDirection = direction),
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = heroDescriptionLines(descriptionMaxLines, hasScoutLine),
                 autoScrollEnabled = descriptionAutoScrollEnabled,
                 paused = trailerPlaying,
-                modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = metaAlpha }
+                // A set width spares measuring the whole description as one line first.
+                modifier = Modifier.weight(1f, fill = false)
+                    .then(if (startsWithPage(direction, page)) Modifier.fillMaxWidth() else Modifier)
+                    .graphicsLayer { alpha = metaAlpha }
             )
         }
     }
@@ -891,6 +897,7 @@ private fun HeroLogoRow(logos: List<String>, scale: Float, modifier: Modifier = 
 @Composable
 private fun HeroImdbMeta(
     imdbText: String,
+    source: ScoreSource,
     textStyle: androidx.compose.ui.text.TextStyle,
     textColor: Color,
     logoSize: androidx.compose.ui.unit.Dp,
@@ -904,7 +911,8 @@ private fun HeroImdbMeta(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        ImdbRatingSourceLabel(
+        ScoreSourceLabel(
+            source = source,
             logoModifier = Modifier.size(logoSize),
             textStyle = textStyle,
             textColor = textColor

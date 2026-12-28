@@ -58,15 +58,20 @@ object ArcHeartbeat {
     private val trims = ArrayDeque<String>(TRIMS_KEPT)
     private var lastGcCount = -1L
     private var lastGcMs = -1L
+    private val memory by lazy { MemoryWork.Reader() }
+    private var lastWork: MemoryWork? = null
+    @Volatile private var startedUpMs = 0L
 
     @Volatile private var playing: () -> Boolean = { false }
     @Volatile private var writeSoon: (() -> Unit)? = null
     @Volatile private var lastPressureWriteMs = 0L
+    @Volatile private var lastWarningMs = 0L
     @Volatile private var fullWritten = false
     @Volatile private var freshReadings = false
     private var detailLine: String? = null
     private var detailAtMs = 0L
     private var detailNativeMb = 0L
+    private val openFiles = OpenFilesReading(OpenFilesGuard::lines)
     @Volatile private var earlyWrites = 0
     @Volatile private var seenInFront = false
     private val INTRO_STEPS = setOf("intro_surface", "intro_started", "intro_fallback", "intro_finished")
@@ -80,6 +85,7 @@ object ArcHeartbeat {
     fun start(context: Context, isPlaying: () -> Boolean) {
         if (files.isNotEmpty()) return
         playing = isPlaying
+        startedUpMs = SystemClock.uptimeMillis()
         val last = File(context.noBackupFilesDir, FILE_NAME)
         if (RunFront.replaceInPlace(runCatching { if (last.exists()) last.readLines() else null }.getOrNull())) {
             runCatching { last.delete() }
@@ -112,7 +118,7 @@ object ArcHeartbeat {
             } else if (step in INTRO_STEPS && fullWritten) {
                 runCatching { executor.execute { runCatching { patchIntro(target) } } }
             } else if (step in EARLY_WRITE_STEPS && !fullWritten && earlyWrites < EARLY_WRITE_STEPS.size &&
-                processUpMs() < FIRST_AFTER_S * 1000
+                beforeFirstSnapshot(startedUpMs, SystemClock.uptimeMillis())
             ) {
                 earlyWrites++
                 runCatching {
@@ -123,6 +129,9 @@ object ArcHeartbeat {
             }
         }
     }
+
+    /** Counted from Arc's screen, not the process: Android can start the process in the background long before it is opened. */
+    internal fun beforeFirstSnapshot(startedUpMs: Long, nowUpMs: Long): Boolean = nowUpMs - startedUpMs < FIRST_AFTER_S * 1000
 
     private fun processUpMs(): Long = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
 
@@ -266,6 +275,7 @@ object ArcHeartbeat {
 
     private fun noteTrim(level: Int) {
         val isPlaying = runCatching(playing).getOrDefault(false)
+        lastWarningMs = SystemClock.elapsedRealtime()
         val line = trimEntry(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()), level, isPlaying, MemoryPressure.inFront)
         synchronized(trims) {
             if (trims.size == TRIMS_KEPT) trims.removeFirst()
@@ -366,6 +376,9 @@ object ArcHeartbeat {
         }
         lastGcCount = gcCount
         lastGcMs = gcMs
+        val work = memory.read()
+        val workLine = MemoryWork.describe(lastWork, work)
+        lastWork = work
         val am = context.getSystemService(ActivityManager::class.java)
         val mem = ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
         val meminfo = runCatching { File("/proc/meminfo").readText() }.getOrNull()
@@ -377,6 +390,7 @@ object ArcHeartbeat {
         val nowMs = SystemClock.elapsedRealtime()
         val fresh = freshReadings
         freshReadings = false
+        val isPlaying = runCatching(playing).getOrDefault(false)
         val space = if (android.os.Process.is64Bit()) null else runCatching { AddressSpaceSample.read(nowMs, fresh) }.getOrNull()
         val lines = buildList {
             add("time=${System.currentTimeMillis()}")
@@ -391,21 +405,29 @@ object ArcHeartbeat {
             nativeTrend.line()?.let(::add)
             com.nuvio.tv.core.player.PlayerStrays.line()?.let(::add)
             ArcLiveScreens.line()?.let(::add)
+            HeapPeak.shared.take()?.let(::add)
             add(gcLine)
+            workLine?.let { add("Memory work since the last snapshot: $it") }
             add("Box memory: ${mem.availMem shr 20} MB free, low-memory line ${mem.threshold shr 20} MB, low=${mem.lowMemory}" +
                 (swap?.let { ", swap free ${it.swapFreeMb} of ${it.swapTotalMb} MB" } ?: ""))
             meminfoLine(meminfo)?.let(::add)
             add("Thermal status: $thermal")
-            if (HeartbeatCadence.due(detailLine?.let { detailAtMs }, detailNativeMb, nativeMb, nowMs, fresh, DETAIL_MOVE_MB)) {
-                readDetail(nowMs, nativeMb)
+            val detailReadMs = detailLine?.let { detailAtMs }
+            val detailDue = if (isPlaying) {
+                HeartbeatCadence.dueWhilePlaying(
+                    detailReadMs, detailNativeMb, nativeMb, nowMs, fresh, DETAIL_MOVE_MB, warned = lastWarningMs > detailAtMs
+                )
+            } else {
+                HeartbeatCadence.due(detailReadMs, detailNativeMb, nativeMb, nowMs, fresh, DETAIL_MOVE_MB)
             }
+            if (detailDue) readDetail(nowMs, nativeMb)
             detailLine?.let { add(HeartbeatCadence.withAge(it, nowMs - detailAtMs)) }
             graphicsTrendLine(graphicsTrend.toList())?.let(::add)
             AddressSpaceSample.mapsLine(space, nowMs)?.let(::add)
             AddressSpaceSample.kindsLine(space, nowMs)?.let(::add)
             runCatching { NativeMemoryItems.line(context, names) }.getOrNull()?.let(::add)
-            val isPlaying = runCatching(playing).getOrDefault(false)
-            addAll(OpenFilesGuard.lines(playing = isPlaying))
+            addAll(openFiles.lines(isPlaying, nowMs, nativeMb, fresh, DETAIL_MOVE_MB, lastWarningMs))
+            com.nuvio.tv.core.image.PictureMemoryRelease.lastReleaseLine(nowMs)?.let(::add)
             add("Playing: ${if (isPlaying) "yes" else "no"}")
             if (isPlaying) addAll(runCatching { PlaybackMemoryFacts.lines() }.getOrDefault(emptyList()))
             add("Threads: ${names.size} (${pools(names)})")
