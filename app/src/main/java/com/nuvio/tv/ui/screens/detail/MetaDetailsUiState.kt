@@ -84,6 +84,7 @@ data class MetaDetailsUiState(
     val randomEpisodeEnabled: Boolean = false,
     val episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffleSettings = com.nuvio.tv.domain.model.EpisodeShuffleSettings(),
     val shufflePoolEmpty: Boolean = false,
+    val backgroundMode: com.nuvio.tv.domain.model.BackgroundMode = com.nuvio.tv.domain.model.BackgroundMode.NORMAL,
     val episodeOptionsOverlayStyle: EpisodeOptionsOverlayStyle = EpisodeOptionsOverlayStyle.BLUR,
     val episodeSynopsisUnderRow: Boolean = true,
     val detailButtonLabels: DetailButtonLabels = DetailButtonLabels.ALWAYS,

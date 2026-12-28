@@ -600,6 +600,7 @@ class MetaDetailsViewModel @Inject constructor(
         observeRelatedWatchedStatus()
         observeBlurUnwatchedEpisodes()
         observeSeasonPostersEnabled()
+        observeBackgroundMode()
         observeEpisodeOptionsOverlayStyle()
         observeEpisodeSynopsisUnderRow()
         observeDetailButtonLabels()
@@ -1130,6 +1131,18 @@ class MetaDetailsViewModel @Inject constructor(
                 .collectLatest { enabled ->
                     _uiState.update { state ->
                         if (state.seasonPostersEnabled == enabled) state else state.copy(seasonPostersEnabled = enabled)
+                    }
+                }
+        }
+    }
+
+    private fun observeBackgroundMode() {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.detailBackgroundMode
+                .distinctUntilChanged()
+                .collectLatest { mode ->
+                    _uiState.update { state ->
+                        if (state.backgroundMode == mode) state else state.copy(backgroundMode = mode)
                     }
                 }
         }

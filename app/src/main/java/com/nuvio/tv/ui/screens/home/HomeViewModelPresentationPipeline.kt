@@ -87,6 +87,7 @@ private data class LayoutUiPrefs(
     val addonLandscapeBackdropLogo: Boolean = false,
     val heroDescriptionAutoScrollEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean,
+    val homeBackgroundMode: com.nuvio.tv.domain.model.BackgroundMode = com.nuvio.tv.domain.model.BackgroundMode.NORMAL,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility,
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,
     val focusedBackdropExpandEnabled: Boolean,
@@ -223,11 +224,13 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
         combine(
             baseLayoutUiPrefsFlow,
             modernLayoutPrefsFlow,
-            layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled
-        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled ->
+            layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled,
+            layoutPreferenceDataStore.homeBackgroundMode
+        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, homeBackgroundMode ->
             basePrefs.copy(
                 modernLandscapePostersEnabled = modernPrefs.landscapePosters,
                 modernHeroFullScreenBackdropEnabled = modernPrefs.fullScreenBackdrop,
+                homeBackgroundMode = homeBackgroundMode,
                 homeImdbRatingsVisibility = modernPrefs.homeImdbRatingsVisibility,
                 alwaysShowLandscapeClearlogo = modernPrefs.alwaysShowLandscapeClearlogo,
                 addonLandscapeBackdropLogo = modernPrefs.addonLandscapeBackdropLogo,
@@ -287,6 +290,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         addonLandscapeBackdropLogo = prefs.addonLandscapeBackdropLogo,
                         heroDescriptionAutoScrollEnabled = prefs.heroDescriptionAutoScrollEnabled,
                         modernHeroFullScreenBackdropEnabled = prefs.modernHeroFullScreenBackdropEnabled,
+                        homeBackgroundMode = prefs.homeBackgroundMode,
                         homeImdbRatingsVisibility = prefs.homeImdbRatingsVisibility,
                         detailImdbRatingsVisibility = prefs.detailImdbRatingsVisibility,
                         focusedPosterBackdropExpandEnabled = prefs.focusedBackdropExpandEnabled,

@@ -984,7 +984,15 @@ fun MetaDetailsScreen(
                 true
             }
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer().drawBehind { if (!artFold.covers()) drawRect(pageColour) })
+        val detailBackground = rememberDetailBackground(
+            mode = uiState.backgroundMode,
+            artworkUrl = detailBackdrop.url ?: heroBackdropUrl
+        )
+        Box(Modifier.fillMaxSize().graphicsLayer().drawBehind {
+            if (!artFold.covers()) {
+                if (detailBackground.painter != null) detailBackground.drawBase(this) else drawRect(pageColour)
+            }
+        })
         PersistentDetailBackdrop(
             url = detailBackdrop.url,
             artFold = artFold,
@@ -1000,6 +1008,12 @@ fun MetaDetailsScreen(
             onLoaded = { settledBackdropUrl = it },
             onFailed = onBackdropFailed
         )
+        if (detailBackground.painter != null) {
+            DetailBackdropFade(
+                background = detailBackground,
+                alpha = { if (suppressInitialPlayOnLoadContent) 0f else playOnLoadReturnContentAlpha }
+            )
+        }
         when {
             uiState.isLoading -> {
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {

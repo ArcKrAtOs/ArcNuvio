@@ -194,7 +194,8 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    artworkStartInset: androidx.compose.ui.unit.Dp = 0.dp
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -1150,6 +1151,42 @@ fun ModernHomeContent(
                     isFastScrolling.value || isRapidHorizontalNav.value ||
                         homeRowsMoving(verticalRowListState.isScrollInProgress, verticalMoveInFlight)
                 }
+            }
+            val heroArtworkSource = remember { HeroArtworkSource() }
+            val heroWindowWidthDp = with(localDensity) { heroWindowWidthPx.toDp() }
+            val heroIsRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            val heroArtworkSpec = remember(
+                uiState.homeBackgroundMode,
+                fullScreenBackdrop,
+                heroWindowWidthDp,
+                screenHeight,
+                heroBackdropHeight,
+                artworkStartInset,
+                heroIsRtl
+            ) {
+                heroArtworkSpec(
+                    mode = uiState.homeBackgroundMode,
+                    fullScreen = fullScreenBackdrop,
+                    screenWidth = heroWindowWidthDp,
+                    screenHeight = screenHeight,
+                    backdropHeight = heroBackdropHeight,
+                    startInset = artworkStartInset,
+                    isRtl = heroIsRtl
+                )
+            }
+            if (heroArtworkSpec != null) {
+                LaunchedEffect(liveHeroSceneState, heroArtworkSource) {
+                    snapshotFlow { liveHeroSceneState.value.heroBackdrop }.collect { url ->
+                        heroArtworkSource.url = url
+                        heroArtworkSource.readyUrl = url
+                    }
+                }
+                ModernHeroArtworkBackground(
+                    source = heroArtworkSource,
+                    spec = heroArtworkSpec,
+                    startInset = artworkStartInset,
+                    bgColor = NuvioTheme.colors.Background
+                )
             }
             ModernHomeHero(
                 liveScene = liveHeroSceneState,

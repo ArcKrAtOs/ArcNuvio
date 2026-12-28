@@ -37,6 +37,11 @@ internal fun LayoutDetailPageSection(
         )
     }
 
+    BackgroundModeRow(
+        mode = uiState.detailBackgroundMode,
+        onModeSelected = { onEvent(LayoutSettingsEvent.SetDetailBackgroundMode(it)) }
+    )
+
     SettingsSectionLabel(text = stringResource(R.string.layout_detail_group_episodes))
     SettingsActionRow(
         title = stringResource(R.string.layout_episode_options_overlay),

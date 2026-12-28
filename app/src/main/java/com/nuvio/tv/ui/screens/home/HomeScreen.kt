@@ -134,6 +134,11 @@ fun HomeScreen(
         viewModel.onHomeShown()
         onDispose { viewModel.onHomeLeft() }
     }
+    androidx.compose.runtime.SideEffect {
+        HeroArtworkState.reachesUnderSidebar =
+            uiState.homeLayout == com.nuvio.tv.domain.model.HomeLayout.MODERN &&
+                uiState.homeBackgroundMode != com.nuvio.tv.domain.model.BackgroundMode.NORMAL
+    }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle()
     val hasCatalogContent = uiState.catalogRows.any { it.items.isNotEmpty() }
@@ -864,7 +869,8 @@ private fun ModernHomeRoute(
                         viewModel.onContinueWatchingItemFocused(index)
                     }
                 }
-            }
+            },
+            artworkStartInset = com.nuvio.tv.LocalRootContentInset.current
         )
     }
 }
