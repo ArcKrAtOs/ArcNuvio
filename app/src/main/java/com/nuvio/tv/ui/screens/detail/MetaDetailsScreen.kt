@@ -3619,7 +3619,6 @@ private fun MetaDetailsContent(
                                             true
                                         } else {
                                             focusHeroFromOffscreen()
-                                            true
                                         }
                                     } else {
                                         false
@@ -3633,34 +3632,57 @@ private fun MetaDetailsContent(
                 if (hasVisiblePeopleSection) {
                     if (hasVisiblePeopleTabs) {
                         detailSection(key = "cast_more_like_tabs", contentType = "horizontal_row", immediate = revealSecondaryImmediately) {
-                            PeopleSectionTabs(
-                                activeTab = activePeopleTab,
-                                tabs = visiblePeopleTabItems,
-                                tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
-                                upFocusRequester = aboveCastFocusRequester,
-                                contentFocusRequester = when (activePeopleTab) {
-                                    PeopleSectionTab.CAST -> castSectionFocusRequester
-                                    PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
-                                    PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
-                                    PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
-                                    PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
-                                },
-                                onTabFocused = { tab ->
-                                    peopleTabInteracted = true
-                                    val lockedTab = when (pendingRestoreType) {
-                                        RestoreTarget.MORE_LIKE_THIS -> PeopleSectionTab.MORE_LIKE_THIS
-                                        RestoreTarget.COLLECTION -> {
-                                            if (shouldSplitCollection) null else PeopleSectionTab.COLLECTION
+                            Box(
+                                modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                                    val native = keyEvent.nativeKeyEvent
+                                    if (showRatingsOverview &&
+                                        native.action == KeyEvent.ACTION_DOWN &&
+                                        native.repeatCount == 0 &&
+                                        native.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                    ) {
+                                        val idx = listState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.key == "ratings_overview" }?.index
+                                        coroutineScope.launch {
+                                            if (idx != null) {
+                                                listState.animateScrollToItem(idx)
+                                            }
+                                            ratingsOverviewFocusRequester.requestFocusAfterFrames()
                                         }
-                                        RestoreTarget.CAST_MEMBER -> PeopleSectionTab.CAST
-                                        RestoreTarget.COMPANY_OR_NETWORK -> activePeopleTab
-                                        else -> null
-                                    }
-                                    if (lockedTab == null || tab == lockedTab) {
-                                        activePeopleTab = tab
+                                        true
+                                    } else {
+                                        false
                                     }
                                 }
-                            )
+                            ) {
+                                PeopleSectionTabs(
+                                    activeTab = activePeopleTab,
+                                    tabs = visiblePeopleTabItems,
+                                    tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
+                                    upFocusRequester = aboveCastFocusRequester,
+                                    contentFocusRequester = when (activePeopleTab) {
+                                        PeopleSectionTab.CAST -> castSectionFocusRequester
+                                        PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
+                                        PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+                                        PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
+                                        PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
+                                    },
+                                    onTabFocused = { tab ->
+                                        peopleTabInteracted = true
+                                        val lockedTab = when (pendingRestoreType) {
+                                            RestoreTarget.MORE_LIKE_THIS -> PeopleSectionTab.MORE_LIKE_THIS
+                                            RestoreTarget.COLLECTION -> {
+                                                if (shouldSplitCollection) null else PeopleSectionTab.COLLECTION
+                                            }
+                                            RestoreTarget.CAST_MEMBER -> PeopleSectionTab.CAST
+                                            RestoreTarget.COMPANY_OR_NETWORK -> activePeopleTab
+                                            else -> null
+                                        }
+                                        if (lockedTab == null || tab == lockedTab) {
+                                            activePeopleTab = tab
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
 
