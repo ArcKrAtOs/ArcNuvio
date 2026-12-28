@@ -998,12 +998,51 @@ internal fun ModernRowSection(
                 .padding(start = rowLeadingInset, end = 52.dp, bottom = rowTitleBottom)
                 .fillMaxWidth()
         }
-        Text(
-            text = rowTitle,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, textDirection = rowTitle.contentTextDirection()),
-            color = NuvioTheme.colors.TextPrimary,
-            modifier = railHeaderModifier
-        )
+        val rowCounterIndex = remember(row.key) { mutableIntStateOf(-1) }
+        val showRowCounter = row.key == MODERN_CONTINUE_WATCHING_ROW_KEY ||
+            row.key == MODERN_UPCOMING_ROW_KEY ||
+            row.key == MODERN_COMING_UP_ROW_KEY
+        val totalItems = row.items.list.size
+        Row(
+            modifier = railHeaderModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = rowTitle,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, textDirection = rowTitle.contentTextDirection()),
+                color = NuvioTheme.colors.TextPrimary,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (showRowCounter && totalItems > 0) {
+                val activeIdx = rowCounterIndex.intValue
+                val counterText = if (activeIdx in 0 until totalItems) {
+                    "${activeIdx + 1} / $totalItems"
+                } else {
+                    "$totalItems"
+                }
+                val pillShape = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .background(Color(0xFF141820).copy(alpha = 0.78f), pillShape)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.14f), pillShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = counterText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = NuvioTheme.colors.TextPrimary.copy(alpha = 0.80f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
 
         val firstRowItem = row.items.list.firstOrNull()
         val firstCardWidth = when {
@@ -1433,9 +1472,12 @@ internal fun ModernRowSection(
                             ?: itemFocusRequesters[0]
                             ?: FocusRequester.Default
                     }
-                    .onFocusChanged {
-                        rowHasFocus.value = it.hasFocus
-                        if (!it.hasFocus) focusGlide.clear()
+                    .onFocusChanged { focusState ->
+                        rowHasFocus.value = focusState.hasFocus
+                        if (!focusState.hasFocus) {
+                            focusGlide.clear()
+                            rowCounterIndex.intValue = -1
+                        }
                     }
                     .focusGroup(),
                 contentPadding = PaddingValues(start = rowStartPadding, end = ROW_END_PADDING),
@@ -1461,6 +1503,7 @@ internal fun ModernRowSection(
                     }
                     val onFocused = remember(row.key, index, isContinueWatchingRow) {
                         {
+                            rowCounterIndex.intValue = index
                             onRowItemFocused(row.key, index, isContinueWatchingRow)
                             if (pendingRowFocusKey.value != null &&
                                 pendingAfterFocus(pendingRowFocusKey.value, pendingRowFocusIndex.value, row.key) == null
