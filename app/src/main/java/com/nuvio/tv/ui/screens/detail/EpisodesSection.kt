@@ -134,6 +134,8 @@ import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.toAbsoluteAlignment
 
 private const val EPISODE_CARD_CONTENT_TYPE = "episode_card"
+private val episodeRuntimeLabels = java.util.concurrent.ConcurrentHashMap<Pair<Locale, Int>, String>()
+private val episodeDateFormatters = java.util.concurrent.ConcurrentHashMap<Locale, java.time.format.DateTimeFormatter>()
 private const val EPISODE_SCROLL_REPEAT_THROTTLE_MS = 80L
 private const val EPISODE_RESTORE_FALLBACK_MS = 250L
 private const val EPISODE_RESTORE_FOCUS_ATTEMPTS = 24
@@ -310,7 +312,7 @@ fun SeasonTabs(
                     posterUrl = posterStyle?.posters?.get(season),
                     focusRequester = seasonFocusRequester,
                     upFocusRequester = upFocusRequester,
-                    downFocusRequester = downFocusRequester,
+                    downFocusRequester = downFocusRequester.takeIf { isSelected },
                     onClick = onTabClick,
                     onLongPress = onTabLongPress,
                     onFocused = onTabFocused
@@ -1579,13 +1581,17 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
 internal fun v2EpisodeCardHeight(cardWidth: Dp): Dp = cardWidth * 9f / 16f
 
 private fun formatEpisodeRuntime(runtimeMinutes: Int): String {
-    return formatRuntimeMinutes(runtimeMinutes).orEmpty()
+    return episodeRuntimeLabels.getOrPut(Locale.getDefault() to runtimeMinutes) {
+        formatRuntimeMinutes(runtimeMinutes).orEmpty()
+    }
 }
 
 private fun formatEpisodeCardDate(isoDate: String): String {
-    val locale = Locale.getDefault()
-    val bestPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy")
-    val formatter = java.time.format.DateTimeFormatter.ofPattern(bestPattern, locale)
+    val formatter = episodeDateFormatters.getOrPut(Locale.getDefault()) {
+        val locale = Locale.getDefault()
+        val bestPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy")
+        java.time.format.DateTimeFormatter.ofPattern(bestPattern, locale)
+    }
     val localDate = parseEpisodeReleaseLocalDate(isoDate) ?: return ""
     return formatter.format(localDate)
 }

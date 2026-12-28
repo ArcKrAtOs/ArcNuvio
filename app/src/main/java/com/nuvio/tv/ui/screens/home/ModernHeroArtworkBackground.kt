@@ -129,8 +129,11 @@ internal fun ModernHeroArtworkBackground(
             .collectLatest { url ->
                 val palette = loader.load(url) { }
                 source.readyUrl = url
-                if (painter.palette === palette) return@collectLatest
-                painter.fadeTo(palette, androidx.compose.animation.core.tween(320))
+                if (painter.palette === palette) {
+                    painter.smoothTextures()
+                } else {
+                    painter.fadeTo(palette, androidx.compose.animation.core.tween(320))
+                }
             }
     }
 

@@ -284,7 +284,7 @@ private data class MainUiPrefs(
     val addonSetupSkipped: Boolean = false,
     val sidebarCollapsed: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
-    val modernSidebarBlurPref: Boolean = false,
+    val modernSidebarGlass: com.nuvio.tv.domain.model.SidebarGlass = com.nuvio.tv.domain.model.SidebarGlass.NONE,
     val discoverLocation: DiscoverLocation? = null,
     val smoothBringIntoViewEnabled: Boolean = true,
     val fastHorizontalNavigationEnabled: Boolean = false,
@@ -706,14 +706,14 @@ open class MainActivity : ComponentActivity() {
                     layoutPreferenceDataStore.hasChosenLayout,
                     layoutPreferenceDataStore.sidebarCollapsedByDefault,
                     layoutPreferenceDataStore.modernSidebarEnabled,
-                    layoutPreferenceDataStore.modernSidebarBlurEnabled,
+                    layoutPreferenceDataStore.modernSidebarGlass,
                     layoutPreferenceDataStore.discoverLocation,
-                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, discoverLocation ->
+                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarGlass, discoverLocation ->
                     MainUiPrefs(
                         hasChosenLayout = hasChosenLayout,
                         sidebarCollapsed = sidebarCollapsed,
                         modernSidebarEnabled = modernSidebarEnabled,
-                        modernSidebarBlurPref = modernSidebarBlurPref,
+                        modernSidebarGlass = modernSidebarGlass,
                         discoverLocation = discoverLocation,
                     )
                 }
@@ -756,7 +756,7 @@ open class MainActivity : ComponentActivity() {
                         hasChosenLayout = layoutPrefs.hasChosenLayout,
                         sidebarCollapsed = layoutPrefs.sidebarCollapsed,
                         modernSidebarEnabled = layoutPrefs.modernSidebarEnabled,
-                        modernSidebarBlurPref = layoutPrefs.modernSidebarBlurPref,
+                        modernSidebarGlass = layoutPrefs.modernSidebarGlass,
                         discoverLocation = layoutPrefs.discoverLocation,
                         addonSetupSkipped = extraPrefs.addonSetupSkipped,
                         smoothBringIntoViewEnabled = extraPrefs.smoothBringIntoViewEnabled,
@@ -1169,10 +1169,15 @@ open class MainActivity : ComponentActivity() {
                     val v2Appearance = com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = v2Appearance != null || mainUiPrefs.modernSidebarEnabled
-                    val modernSidebarBlurEnabled = if (com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current != null) {
-                        v2Appearance?.visualStyle?.blursPage == true &&
-                            com.nuvio.tv.ui.v2.quality.LocalGlassTokens.current.liveBlur
-                    } else mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    val modernSidebarGlass = when {
+                        com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current != null -> {
+                            if (v2Appearance?.visualStyle?.blursPage == true &&
+                                com.nuvio.tv.ui.v2.quality.LocalGlassTokens.current.liveBlur
+                            ) com.nuvio.tv.domain.model.SidebarGlass.DARK else com.nuvio.tv.domain.model.SidebarGlass.NONE
+                        }
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> mainUiPrefs.modernSidebarGlass
+                        else -> com.nuvio.tv.domain.model.SidebarGlass.NONE
+                    }
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     val startDestination = when {
@@ -1684,7 +1689,7 @@ open class MainActivity : ComponentActivity() {
                                     selectedDrawerRoute = selectedDrawerRoute,
                                     selectedDrawerItem = selectedDrawerItem,
                                     sidebarCollapsed = sidebarCollapsed,
-                                    modernSidebarBlurEnabled = modernSidebarBlurEnabled,
+                                    modernSidebarGlass = modernSidebarGlass,
                                     hideBuiltInHeaders = hideBuiltInHeadersForFloatingPill,
                                     activeProfileName = activeProfile?.name ?: "",
                                     activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
@@ -2637,7 +2642,7 @@ private fun ModernSidebarScaffold(
     selectedDrawerRoute: String?,
     selectedDrawerItem: DrawerItem,
     sidebarCollapsed: Boolean,
-    modernSidebarBlurEnabled: Boolean,
+    modernSidebarGlass: com.nuvio.tv.domain.model.SidebarGlass,
     hideBuiltInHeaders: Boolean,
     activeProfileName: String,
     activeProfileColorHex: String,
@@ -2838,6 +2843,7 @@ private fun ModernSidebarScaffold(
     val sidebarShowCollapsedPill by remember { derivedStateOf { sidebarExpandProgress < 0.98f } }
     // The small V2 pill uses static glass so browsing does not capture the full
     // content layer for blur. Keep the source through the panel's closing fade.
+    val modernSidebarBlurEnabled = modernSidebarGlass != com.nuvio.tv.domain.model.SidebarGlass.NONE
     val shouldApplySidebarHaze = showSidebar && modernSidebarBlurEnabled &&
         (!isV2Sidebar || (!menuOnPicture && (isSidebarExpanded || sidebarShowExpandedPanel)))
     val mainMenuBackdrop = remember { com.nuvio.tv.ui.v2.components.MainMenuBackdrop() }
@@ -3162,7 +3168,7 @@ private fun ModernSidebarScaffold(
                         sidebarLabelAlpha = sidebarLabelAlpha,
                         sidebarIconScale = sidebarIconScale,
                         sidebarExpandProgress = { sidebarExpandProgress },
-                        blurEnabled = modernSidebarBlurEnabled,
+                        glass = modernSidebarGlass,
                         sidebarHazeState = if (useHomeSidebarBackdrop && sidebarHazeState.areas.isEmpty())
                             sharedSidebarHazeState ?: sidebarHazeState else sidebarHazeState,
                         panelShape = panelShape,
@@ -3224,7 +3230,7 @@ private fun ModernSidebarScaffold(
                     iconRes = selectedDrawerItem.iconRes,
                     icon = selectedDrawerItem.icon,
                     iconOnly = isFloatingPillIconOnly && !keepFloatingPillExpanded,
-                    blurEnabled = collapsedPillBlurEnabled,
+                    glass = if (collapsedPillBlurEnabled) modernSidebarGlass else com.nuvio.tv.domain.model.SidebarGlass.NONE,
                     hazeState = if (collapsedPillBlurEnabled) sidebarHazeState else null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -3259,7 +3265,7 @@ private fun CollapsedSidebarPill(
     iconRes: Int?,
     icon: ImageVector?,
     iconOnly: Boolean,
-    blurEnabled: Boolean,
+    glass: com.nuvio.tv.domain.model.SidebarGlass,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
@@ -3273,14 +3279,14 @@ private fun CollapsedSidebarPill(
     val bgCard = colors.BackgroundCard
     val borderBase = colors.Border
     val mediaColors = colors.media
+    val blurEnabled = glass != com.nuvio.tv.domain.model.SidebarGlass.NONE
     val pillBase = arcSurfaceColor(Color(0xFF1C1C1E))
-    val pillBackgroundBrush = remember(blurEnabled, v2Glass, pillBase) {
-        val alpha = v2Glass?.surfaceAlpha ?: if (blurEnabled) 0.65f else 0.96f
-        Brush.verticalGradient(listOf(
-            pillBase.copy(alpha = alpha),
-            pillBase.copy(alpha = alpha)
-        ))
+    val defaultPillColor = pillBase.copy(alpha = v2Glass?.surfaceAlpha ?: if (blurEnabled) 0.65f else 0.96f)
+    val pillColor = if (v2Glass != null) defaultPillColor else sidebarGlassColor(glass, defaultPillColor)
+    val pillBackgroundBrush = remember(pillColor) {
+        Brush.verticalGradient(listOf(pillColor, pillColor))
     }
+    val behindGlass = colors.Background
 
     Row(
         modifier = modifier
@@ -3306,6 +3312,7 @@ private fun CollapsedSidebarPill(
                                 Modifier.hazeEffect(state = hazeState) {
                                     blurRadius = 24.dp
                                     inputScale = HazeInputScale.Fixed(0.66f)
+                                    applySidebarGlass(glass, behindGlass)
                                 }
                             } else Modifier
                         ).background(brush = pillBackgroundBrush, shape = pillShape)

@@ -1766,7 +1766,7 @@ private fun MetaDetailsContent(
         { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
     }
     val nestedPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
-    val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
+    val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 2.5f, behindFraction = 1f) }
     val listState = rememberLazyListState(
         cacheWindow = detailCacheWindow,
         initialFirstVisibleItemIndex = if (

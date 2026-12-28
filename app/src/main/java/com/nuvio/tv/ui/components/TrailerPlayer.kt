@@ -264,6 +264,7 @@ fun TrailerPlayer(
         player.playWhenReady = !isPaused
     }
 
+    val idleController = com.nuvio.tv.ui.screens.ambient.LocalAmbientIdleController.current
     LaunchedEffect(autoCropLetterbox, hasRenderedFirstFrame, trailerPlayer) {
         letterboxZoom = 1f
         if (!autoCropLetterbox || !hasRenderedFirstFrame) return@LaunchedEffect
@@ -275,6 +276,7 @@ fun TrailerPlayer(
                 delay(LetterboxDetector.SAMPLE_INTERVAL_MS)
                 if (LetterboxDetector.isSampleWindowOver(player.currentPosition, player.duration)) break
                 if (!player.isPlaying) continue
+                if (idleController?.isIdleFor(700L) == false) continue
                 val bar = when (val view = playerViewRef.value?.videoSurfaceView) {
                     is TextureView -> sampler.sample(view)
                     is SurfaceView -> sampler.sample(view)

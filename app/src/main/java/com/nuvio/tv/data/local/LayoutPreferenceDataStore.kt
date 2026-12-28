@@ -103,6 +103,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val modernSidebarEnabledKey = booleanPreferencesKey("modern_sidebar_enabled")
     private val legacyModernSidebarEnabledKey = booleanPreferencesKey("glass_sidepanel_enabled")
     private val modernSidebarBlurEnabledKey = booleanPreferencesKey("modern_sidebar_blur_enabled")
+    private val modernSidebarGlassKey = stringPreferencesKey("modern_sidebar_glass")
     private val modernLandscapePostersEnabledKey = booleanPreferencesKey("modern_landscape_posters_enabled")
     private val landscapePosterScopeKey = stringPreferencesKey("landscape_poster_scope")
     private val heroSectionEnabledKey = booleanPreferencesKey("hero_section_enabled")
@@ -273,8 +274,13 @@ class LayoutPreferenceDataStore @Inject constructor(
         prefs[modernSidebarEnabledKey] ?: prefs[legacyModernSidebarEnabledKey] ?: false
     }
 
-    val modernSidebarBlurEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[modernSidebarBlurEnabledKey] ?: false
+    val modernSidebarGlass: Flow<com.nuvio.tv.domain.model.SidebarGlass> = profileFlow { prefs ->
+        if (prefs[modernSidebarBlurEnabledKey] == true) {
+            com.nuvio.tv.domain.model.SidebarGlass.entries.find { it.name == prefs[modernSidebarGlassKey] }
+                ?: com.nuvio.tv.domain.model.SidebarGlass.DARK
+        } else {
+            com.nuvio.tv.domain.model.SidebarGlass.NONE
+        }
     }
 
     val landscapePosterScope: Flow<LandscapePosterScope> = profileFlow { prefs ->
@@ -702,9 +708,10 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
-    suspend fun setModernSidebarBlurEnabled(enabled: Boolean) {
+    suspend fun setModernSidebarGlass(glass: com.nuvio.tv.domain.model.SidebarGlass) {
         store().edit { prefs ->
-            prefs[modernSidebarBlurEnabledKey] = enabled
+            prefs[modernSidebarBlurEnabledKey] = glass != com.nuvio.tv.domain.model.SidebarGlass.NONE
+            if (glass != com.nuvio.tv.domain.model.SidebarGlass.NONE) prefs[modernSidebarGlassKey] = glass.name
         }
     }
 

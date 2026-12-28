@@ -23,6 +23,9 @@ class AmbientIdleController(private val idleClock: ScreensaverController) {
         idleClock.notifyInteraction()
     }
 
+    fun isIdleFor(durationMs: Long): Boolean =
+        android.os.SystemClock.uptimeMillis() - idleClock.lastInteractionAt.value >= durationMs
+
     fun show() {
         _isShowing.value = true
     }
