@@ -926,6 +926,9 @@
     <string name="playback_afr_settle_delay_auto">Auto</string>
     <string name="playback_afr_settle_delay_auto_sub">Two seconds, then until the TV\'s sound link is back</string>
     <string name="playback_afr_settle_delay_seconds">%1$d s</string>
+    <string name="playback_afr_switch_delay">AFR Switch Delay</string>
+    <string name="playback_afr_switch_delay_sub">Wait briefly after switching display refresh rate so TVs settle cleanly before playback starts.</string>
+    <string name="playback_afr_switch_delay_off">Off (0 ms)</string>
     <string name="playback_afr_allow_low_rates">Allow 25 and 30 Hz</string>
     <string name="playback_afr_allow_low_rates_sub">Plays 25 and 30 fps video at 25 and 30 Hz instead of 50 and 60 Hz, if your TV offers them.</string>
     <string name="playback_afr_other_sizes">Use another resolution if needed</string>

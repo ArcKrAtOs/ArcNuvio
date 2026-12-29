@@ -1077,6 +1077,34 @@ class PlayerViewModel @Inject constructor(
     internal fun getStreamTypeLabel(): String =
         streamTypeLabel(controller.currentStreamType(), uiState.value.currentStreamAddonName)
 
+    internal fun getLiveHdrRangeLabel(): String? {
+        val diag = controller.lastPlaybackDiagnosticsForReport
+        val base = diag.videoHdrType?.takeIf { it.isNotBlank() }
+        val cmLabel = com.nuvio.tv.core.player.DolbyVisionConversionStats
+            .getLastInspectedRpuMetadata()?.cmVersion?.label
+            ?: when (com.nuvio.tv.core.player.DolbyVisionConversionStats.getFirstDm()?.cmVersion) {
+                40 -> "CMv4.0"
+                29 -> "CMv2.9"
+                else -> null
+            }
+        val dvParts = buildList {
+            diag.dvSourceProfile?.takeIf { it.isNotBlank() }?.let { add("P$it") }
+            diag.dvElType?.takeIf { it.isNotBlank() && it != "unknown" }?.let { add(it) }
+            cmLabel?.let { add(it) }
+        }
+        return when {
+            base != null && dvParts.isNotEmpty() -> "$base (${dvParts.joinToString(" ")})"
+            base != null -> base
+            dvParts.isNotEmpty() -> dvParts.joinToString(" ")
+            else -> null
+        }
+    }
+
+    internal fun getLiveDisplayRefreshRateHz(displayRefreshRate: Float = 0f): Float =
+        uiState.value.displayModeInfo?.refreshRate?.takeIf { it > 0f }
+            ?: displayRefreshRate.takeIf { it > 0f }
+            ?: 0f
+
     fun getCurrentFileSizeBytes(): Long? = controller.currentVideoSize
 
     fun currentStreamMimeType(): String? = controller.currentStreamMimeType

@@ -422,6 +422,7 @@ data class PlayerSettings(
     val afrAllowOtherSizes: Boolean = false,
     /** Extra wait after a refresh rate change, in seconds; 0 = Auto (two seconds, then until HDMI audio is back). */
     val afrSettleDelaySeconds: Int = 0,
+    val afrSwitchDelayMs: Int = 0,
     /** Let a TV with QMS change rate without a mode change; off = always a real mode change. */
     val afrAllowSeamlessSwitch: Boolean = false,
     /** Play 25 and 30 fps at 25 and 30 Hz when the TV has them; off = 50 and 60 Hz. */
@@ -1009,6 +1010,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val resolutionMatchingEnabledKey = booleanPreferencesKey("resolution_matching_enabled")
     private val afrAllowOtherSizesKey = booleanPreferencesKey("afr_allow_other_sizes")
     private val afrSettleDelaySecondsKey = intPreferencesKey("afr_settle_delay_seconds")
+    private val afrSwitchDelayMsKey = intPreferencesKey("afr_switch_delay_ms")
     private val afrAllowSeamlessSwitchKey = booleanPreferencesKey("afr_allow_seamless_switch")
     private val afrAllowLowRatesKey = booleanPreferencesKey("afr_allow_25_30_hz")
     private val streamAutoPlayModeKey = stringPreferencesKey("stream_auto_play_mode")
@@ -1572,6 +1574,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 resolutionMatchingEnabled = prefs.typed(resolutionMatchingEnabledKey) ?: false,
                 afrAllowOtherSizes = prefs.typed(afrAllowOtherSizesKey) ?: false,
                 afrSettleDelaySeconds = (prefs.typed(afrSettleDelaySecondsKey) ?: 0).coerceIn(0, AFR_SETTLE_DELAY_MAX_SECONDS),
+                afrSwitchDelayMs = (prefs.typed(afrSwitchDelayMsKey) ?: 0).coerceIn(0, 2000),
                 afrAllowSeamlessSwitch = prefs.typed(afrAllowSeamlessSwitchKey) ?: false,
                 afrAllowLowRates = prefs.typed(afrAllowLowRatesKey) ?: false,
                 streamAutoPlayMode = prefs.typed(streamAutoPlayModeKey)?.let {
@@ -2339,6 +2342,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setAfrSettleDelaySeconds(seconds: Int) {
         store().edit { prefs ->
             prefs[afrSettleDelaySecondsKey] = seconds.coerceIn(0, AFR_SETTLE_DELAY_MAX_SECONDS)
+        }
+    }
+
+    suspend fun setAfrSwitchDelayMs(delayMs: Int) {
+        store().edit { prefs ->
+            prefs[afrSwitchDelayMsKey] = delayMs.coerceIn(0, 2000)
         }
     }
 

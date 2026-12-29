@@ -96,7 +96,10 @@ internal data class PlayerSnapshot(
     val playWhenReady: Boolean = false,
     val buffering: Boolean = false,
     val ready: Boolean = false,
-    val positionMs: Long = 0L
+    val positionMs: Long = 0L,
+    val videoFps: Float = 0f,
+    val displayRefreshHz: Float = 0f,
+    val hdrLabel: String? = null
 )
 
 @OptIn(UnstableApi::class)
@@ -123,6 +126,9 @@ internal fun PlayerDebugStatsOverlay(
         while (true) {
             // Player fields must be read on this thread; everything else blocks, so it goes to IO.
             val player = viewModel.exoPlayer
+            val displayRefresh = runCatching {
+                (context as? android.app.Activity)?.window?.decorView?.display?.mode?.refreshRate ?: 0f
+            }.getOrDefault(0f)
             val snapshot = player?.let {
                 val presentation = viewModel.sampleVideoPresentation()
                 val transfer = viewModel.sampleTransferSnapshot()
@@ -140,7 +146,10 @@ internal fun PlayerDebugStatsOverlay(
                     playWhenReady = it.playWhenReady,
                     buffering = it.playbackState == Player.STATE_BUFFERING,
                     ready = it.playbackState == Player.STATE_READY,
-                    positionMs = it.currentPosition
+                    positionMs = it.currentPosition,
+                    videoFps = runCatching { it.videoFormat?.frameRate }.getOrNull()?.takeIf { r -> r > 0f } ?: 0f,
+                    displayRefreshHz = viewModel.getLiveDisplayRefreshRateHz(displayRefresh),
+                    hdrLabel = viewModel.getLiveHdrRangeLabel()
                 )
             }
             val streamUrl = viewModel.getCurrentStreamUrl()
@@ -362,9 +371,29 @@ private class DebugStatsSampler(context: Context) {
             lastMissing = it.missing
             lastErrors = it.errors
         }
+        videoStat(snapshot)?.let(::add)
+        rangeStat(snapshot)?.let(::add)
         add(droppedStat(snapshot))
         addAll(thermalStats())
     }.filterNot { it.value == UNAVAILABLE }
+
+    private fun videoStat(snapshot: PlayerSnapshot?): DebugStat? {
+        if (snapshot == null) return null
+        val fps = snapshot.videoFps
+        val hz = snapshot.displayRefreshHz
+        val text = when {
+            fps > 0f && hz > 0f -> String.format(Locale.US, "%.3f fps  ·  %.3f Hz", fps, hz)
+            fps > 0f -> String.format(Locale.US, "%.3f fps", fps)
+            hz > 0f -> String.format(Locale.US, "%.3f Hz", hz)
+            else -> return null
+        }
+        return DebugStat("video", text)
+    }
+
+    private fun rangeStat(snapshot: PlayerSnapshot?): DebugStat? {
+        val label = snapshot?.hdrLabel?.takeIf { it.isNotBlank() } ?: return null
+        return DebugStat("range", label)
+    }
 
     private fun cpuStat(proc: ProcTimes?, elapsedSeconds: Double): DebugStat {
         if (proc == null) return DebugStat("cpu", UNAVAILABLE)

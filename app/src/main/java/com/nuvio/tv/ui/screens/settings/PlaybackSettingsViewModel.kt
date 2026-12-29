@@ -385,6 +385,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setAfrSettleDelaySeconds(seconds)
     }
 
+    suspend fun setAfrSwitchDelayMs(delayMs: Int) {
+        playerSettingsDataStore.setAfrSwitchDelayMs(delayMs)
+    }
+
     suspend fun setAfrAllowSeamlessSwitch(enabled: Boolean) {
         playerSettingsDataStore.setAfrAllowSeamlessSwitch(enabled)
     }

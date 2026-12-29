@@ -8,6 +8,7 @@ import com.nuvio.tv.data.local.FrameRateMatchingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
@@ -210,6 +211,13 @@ internal suspend fun PlayerRuntimeController.runAfrCachePreflightIfEnabled(
                 showDisplayModeInfo = true
             )
         }
+        if (switchedDisplayMode) {
+            val switchDelayMs = currentPlayerSettingsForReport.afrSwitchDelayMs.coerceIn(0, 2000)
+            if (switchDelayMs > 0) {
+                delay(switchDelayMs.toLong())
+                if (isStale()) return
+            }
+        }
     }
 }
 
@@ -326,6 +334,13 @@ internal suspend fun PlayerRuntimeController.runAfrPreflightIfEnabled(
                         ),
                         showDisplayModeInfo = true
                     )
+                }
+                if (switchedDisplayMode) {
+                    val switchDelayMs = currentPlayerSettingsForReport.afrSwitchDelayMs.coerceIn(0, 2000)
+                    if (switchDelayMs > 0) {
+                        delay(switchDelayMs.toLong())
+                        if (isStale()) return
+                    }
                 }
             }
             return
@@ -472,6 +487,13 @@ internal suspend fun PlayerRuntimeController.runAfrPreflightIfEnabled(
                     ),
                     showDisplayModeInfo = true
                 )
+            }
+            if (switchedDisplayMode) {
+                val switchDelayMs = currentPlayerSettingsForReport.afrSwitchDelayMs.coerceIn(0, 2000)
+                if (switchDelayMs > 0) {
+                    delay(switchDelayMs.toLong())
+                    if (isStale()) return
+                }
             }
         }
     } finally {
