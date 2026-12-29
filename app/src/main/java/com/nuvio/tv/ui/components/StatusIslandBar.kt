@@ -63,6 +63,7 @@ fun StatusIslandBar(
     continueWatchingItems: List<ContinueWatchingItem>,
     onResume: (ContinueWatchingItem) -> Unit,
     showClock: Boolean = true,
+    showResume: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -106,7 +107,7 @@ fun StatusIslandBar(
     val activeCard = resumeCard?.takeIf {
         matchingItem != null && (nowMs - it.setAtMs) < StatusIsland.RESUME_CARD_TTL_MS
     }
-    val hasResume = activeCard != null && matchingItem != null
+    val hasResume = showResume && activeCard != null && matchingItem != null
 
     if (!showClock && !hasResume) {
         return
@@ -147,7 +148,7 @@ fun StatusIslandBar(
             )
         }
 
-        if (activeCard != null && matchingItem != null) {
+        if (hasResume && activeCard != null && matchingItem != null) {
             if (showClock) {
                 Box(
                     modifier = Modifier

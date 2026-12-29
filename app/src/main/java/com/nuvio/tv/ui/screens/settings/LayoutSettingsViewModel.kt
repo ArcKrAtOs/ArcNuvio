@@ -64,6 +64,7 @@ data class LayoutSettingsUiState(
     val modernHeroFramedFullScreenBackdropEnabled: Boolean = false,
     val homeBackgroundMode: BackgroundMode = BackgroundMode.NORMAL,
     val homeClockEnabled: Boolean = true,
+    val homeQuickResumeEnabled: Boolean = true,
     val detailBackgroundMode: BackgroundMode = BackgroundMode.NORMAL,
     val heroSectionEnabled: Boolean = true,
     val discoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
@@ -145,6 +146,7 @@ sealed class LayoutSettingsEvent {
     data class SetModernHeroFramedFullScreenBackdropEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHomeBackgroundMode(val mode: BackgroundMode) : LayoutSettingsEvent()
     data class SetHomeClockEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHomeQuickResumeEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetDetailBackgroundMode(val mode: BackgroundMode) : LayoutSettingsEvent()
     data class SetHeroSectionEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetDiscoverLocation(val location: DiscoverLocation) : LayoutSettingsEvent()
@@ -320,6 +322,11 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.homeClockEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(homeClockEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.homeQuickResumeEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(homeQuickResumeEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -622,6 +629,7 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetModernHeroFramedFullScreenBackdropEnabled -> setModernHeroFramedFullScreenBackdropEnabled(event.enabled)
             is LayoutSettingsEvent.SetHomeBackgroundMode -> setHomeBackgroundMode(event.mode)
             is LayoutSettingsEvent.SetHomeClockEnabled -> setHomeClockEnabled(event.enabled)
+            is LayoutSettingsEvent.SetHomeQuickResumeEnabled -> setHomeQuickResumeEnabled(event.enabled)
             is LayoutSettingsEvent.SetDetailBackgroundMode -> setDetailBackgroundMode(event.mode)
             is LayoutSettingsEvent.SetHeroSectionEnabled -> setHeroSectionEnabled(event.enabled)
             is LayoutSettingsEvent.SetDiscoverLocation -> setDiscoverLocation(event.location)
@@ -836,6 +844,13 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.homeClockEnabled == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setHomeClockEnabled(enabled)
+        }
+    }
+
+    private fun setHomeQuickResumeEnabled(enabled: Boolean) {
+        if (_uiState.value.homeQuickResumeEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setHomeQuickResumeEnabled(enabled)
         }
     }
 

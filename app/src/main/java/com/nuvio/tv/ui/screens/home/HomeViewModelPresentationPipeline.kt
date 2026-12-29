@@ -91,6 +91,7 @@ private data class LayoutUiPrefs(
     val modernHeroFramedFullScreenBackdropEnabled: Boolean = false,
     val homeBackgroundMode: com.nuvio.tv.domain.model.BackgroundMode = com.nuvio.tv.domain.model.BackgroundMode.NORMAL,
     val homeClockEnabled: Boolean = true,
+    val homeQuickResumeEnabled: Boolean = true,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility,
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,
     val focusedBackdropExpandEnabled: Boolean,
@@ -235,15 +236,20 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             baseLayoutUiPrefsFlow,
             modernLayoutPrefsFlow,
             layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled,
-            layoutPreferenceDataStore.homeBackgroundMode,
-            layoutPreferenceDataStore.homeClockEnabled
-        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, homeBackgroundMode, homeClockEnabled ->
+            combine(
+                layoutPreferenceDataStore.homeBackgroundMode,
+                layoutPreferenceDataStore.homeClockEnabled,
+                layoutPreferenceDataStore.homeQuickResumeEnabled,
+                ::Triple
+            )
+        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, (homeBackgroundMode, homeClockEnabled, homeQuickResumeEnabled) ->
             basePrefs.copy(
                 modernLandscapePostersEnabled = modernPrefs.landscapePosters,
                 modernHeroFullScreenBackdropEnabled = modernPrefs.fullScreenBackdrop,
                 modernHeroFramedFullScreenBackdropEnabled = modernPrefs.framedFullScreenBackdrop,
                 homeBackgroundMode = homeBackgroundMode,
                 homeClockEnabled = homeClockEnabled,
+                homeQuickResumeEnabled = homeQuickResumeEnabled,
                 homeImdbRatingsVisibility = modernPrefs.homeImdbRatingsVisibility,
                 alwaysShowLandscapeClearlogo = modernPrefs.alwaysShowLandscapeClearlogo,
                 addonLandscapeBackdropLogo = modernPrefs.addonLandscapeBackdropLogo,
@@ -306,6 +312,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         modernHeroFramedFullScreenBackdropEnabled = prefs.modernHeroFramedFullScreenBackdropEnabled,
                         homeBackgroundMode = prefs.homeBackgroundMode,
                         homeClockEnabled = prefs.homeClockEnabled,
+                        homeQuickResumeEnabled = prefs.homeQuickResumeEnabled,
                         homeImdbRatingsVisibility = prefs.homeImdbRatingsVisibility,
                         detailImdbRatingsVisibility = prefs.detailImdbRatingsVisibility,
                         focusedPosterBackdropExpandEnabled = prefs.focusedBackdropExpandEnabled,
