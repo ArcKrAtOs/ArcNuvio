@@ -1080,9 +1080,9 @@ internal fun HeroContentSection(
                                 if (canToggleWatched) {
                                     ActionIconButton(
                                         icon = if (isMovieWatched) {
-                                            Icons.Default.Visibility
+                                            Icons.Filled.CheckCircle
                                         } else {
-                                            Icons.Default.VisibilityOff
+                                            Icons.Outlined.CheckCircle
                                         },
                                         contentDescription = if (isMovieWatched) {
                                             stringResource(R.string.hero_mark_unwatched)

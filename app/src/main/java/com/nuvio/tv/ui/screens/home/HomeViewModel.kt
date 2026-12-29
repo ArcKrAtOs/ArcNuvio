@@ -414,6 +414,7 @@ class HomeViewModel @Inject constructor(
     internal val catalogsMap = linkedMapOf<String, CatalogRow>()
     internal val catalogItemKeyIndex = mutableMapOf<String, MutableSet<String>>()
     internal val catalogOrder = mutableListOf<String>()
+    internal val heldCatalogRowRefreshes = mutableMapOf<String, CatalogRow>()
     internal var addonsCache: List<Addon> = emptyList()
     internal var collectionsCache: List<Collection> = emptyList()
     internal var homeCatalogOrderKeys: List<String> = emptyList()
@@ -1396,6 +1397,7 @@ class HomeViewModel @Inject constructor(
         liveFocusedRowKey = rowKey
         onFocusedRowChangedForMdbBatch(rowKey)
         onWatchedFocusRowChanged(rowKey)
+        applyHeldCatalogRowRefreshes(rowKey)
     }
 
     fun onHomeShown() {
