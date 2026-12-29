@@ -40,6 +40,10 @@ internal class DolbyVisionMatroskaTransformer(
     private val zeroLevel5Rpu: (sample: ByteArray, offset: Int, len: Int) -> Int = DoviBridge::zeroDoviLevel5NonAllocating,
     private val upgradeCmv40Rpu: (sample: ByteArray, offset: Int, len: Int, zeroLevel5: Boolean, smartCmv4Upgrade: Boolean) -> Int = DoviBridge::upgradeDoviCmv40NonAllocating,
     private val rpuOutputBuffer: () -> ByteArray = { DoviBridge.rpuOutBuffer },
+    private val inspectRpuEnabled: Boolean = false,
+    private val dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    private val statsGeneration: Long = DolbyVisionConversionStats.currentGeneration(),
+    private val hdr10PlusToDv81Config: Hdr10PlusToDv81Config? = null,
 ) : MatroskaExtractor.DolbyVisionSampleTransformer {
 
     private var lastTransformedLength = 0
@@ -131,6 +135,12 @@ internal class DolbyVisionMatroskaTransformer(
             metadataProbed = true
             val meta = DoviBridge.getRpuStaticMetadata(sample, rpu.first, rpu.second)
             config.stats.recordRpuMetadata(meta)
+            if (inspectRpuEnabled && DoviBridge.isInspectionAvailable()) {
+                val inspected = DoviBridge.inspectRpu(sample, rpu.first, rpu.second)
+                if (inspected != null) {
+                    config.stats.recordInspectedRpuMetadata(inspected)
+                }
+            }
             android.util.Log.i(
                 "DVMetaProbe",
                 "hookA mkv rpuLen=${rpu.second} meta=${meta?.toDiagnosticLine() ?: "null"}"
@@ -396,6 +406,9 @@ internal class DolbyVisionMatroskaTransformer(
         codecs: String?,
         dolbyVisionConfigBytes: ByteArray?
     ): String? {
+        DolbyVisionRpuMetadata.parseBlSignalCompatibilityId(dolbyVisionConfigBytes)?.let { id ->
+            config.stats.recordBlSignalCompatibilityId(id)
+        }
         if (stripRpuOnly) {
             return null
         }
@@ -412,6 +425,42 @@ internal class DolbyVisionMatroskaTransformer(
         }
     }
 
+    override fun needsDolbyVisionRpuInspection(): Boolean =
+        inspectRpuEnabled && dv7FelFallbackMode != com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF
+
+    override fun evaluateProfile7FelFallback(
+        rpuMetadata: DolbyVisionRpuMetadata?,
+        hdr10PlusSeiState: Int
+    ): Int {
+        if (dv7FelFallbackMode == com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF || rpuMetadata == null) {
+            return MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_KEEP_DV
+        }
+        if (rpuMetadata.profile != 7) {
+            return MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_KEEP_DV
+        }
+        return when (rpuMetadata.enhancementLayer) {
+            DolbyVisionEnhancementLayer.MEL -> MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_KEEP_DV
+            DolbyVisionEnhancementLayer.FEL -> when (dv7FelFallbackMode) {
+                com.nuvio.tv.data.local.Dv7FelFallbackMode.ALL_FEL ->
+                    MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_APPLY
+                com.nuvio.tv.data.local.Dv7FelFallbackMode.HDR10_PLUS_ONLY -> when (hdr10PlusSeiState) {
+                    MatroskaExtractor.DolbyVisionSampleTransformer.HDR10_PLUS_STATE_PRESENT ->
+                        MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_APPLY
+                    MatroskaExtractor.DolbyVisionSampleTransformer.HDR10_PLUS_STATE_ABSENT ->
+                        MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_KEEP_DV
+                    else -> MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_CONTINUE
+                }
+                com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF ->
+                    MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_KEEP_DV
+            }
+            null -> MatroskaExtractor.DolbyVisionSampleTransformer.FEL_FALLBACK_CONTINUE
+        }
+    }
+
+    override fun onDolbyVisionFelFallbackApplied(hdr10PlusPresent: Boolean) {
+        DolbyVisionConversionStats.recordFelFallbackApplied(hdr10PlusPresent, statsGeneration)
+    }
+
     /**
      * Applies HDR10+ SEI stripping to [data] if [stripHdr10PlusSei] is enabled.
      * Returns null when the feature is off or no HDR10+ was found; otherwise
@@ -423,11 +472,10 @@ internal class DolbyVisionMatroskaTransformer(
         nalLengthFieldLength: Int
     ): ByteArray? {
         if (!stripHdr10PlusSei) return null
-        if (!HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(data, len, nalLengthFieldLength, hdr10PlusScratch)) {
-            return null
-        }
-        lastTransformedLength = hdr10PlusScratch.size()
-        return hdr10PlusScratch.backingArray()
+        val stripped = HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(data, len, nalLengthFieldLength)
+            ?: return null
+        lastTransformedLength = stripped.size
+        return stripped
     }
 
     /**

@@ -58,6 +58,8 @@ internal fun PlaybackVideoSection(
     settings: PlayerSettings,
     transparentLetterbox: Boolean,
     zeroDoviLevel5: Boolean,
+    dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    hdr10PlusToDv81Mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode = com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
@@ -96,6 +98,24 @@ internal fun PlaybackVideoSection(
             value = dv7HandlingModeLabel(dv7ModeShown(settings.dv7HandlingMode, rememberNativeFelUsable())),
             enabled = enabled,
             onClick = { onOpenDialog(PlaybackDialog.DV7_HANDLING_MODE) }
+        )
+        if (settings.dv7HandlingMode == Dv7HandlingMode.AUTO ||
+            settings.dv7HandlingMode == Dv7HandlingMode.DV81_LIBDOVI
+        ) {
+            SettingsActionRow(
+                title = stringResource(R.string.dv7_fel_fallback_title),
+                subtitle = null,
+                value = dv7FelFallbackModeLabel(dv7FelFallbackMode),
+                enabled = enabled,
+                onClick = { onOpenDialog(PlaybackDialog.DV7_FEL_FALLBACK_MODE) }
+            )
+        }
+        SettingsActionRow(
+            title = stringResource(R.string.hdr10_plus_to_dv81_title),
+            subtitle = null,
+            value = hdr10PlusToDv81ModeLabel(hdr10PlusToDv81Mode),
+            enabled = enabled,
+            onClick = { onOpenDialog(PlaybackDialog.HDR10_PLUS_TO_DV81_MODE) }
         )
         if (rememberDvOutputRowShown()) {
             SettingsActionRow(
@@ -255,6 +275,20 @@ private fun dv7HandlingModeLabel(mode: Dv7HandlingMode): String = when (mode) {
 }
 
 @Composable
+private fun dv7FelFallbackModeLabel(mode: com.nuvio.tv.data.local.Dv7FelFallbackMode): String = when (mode) {
+    com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF -> stringResource(R.string.dv7_fel_mode_off)
+    com.nuvio.tv.data.local.Dv7FelFallbackMode.HDR10_PLUS_ONLY -> stringResource(R.string.dv7_fel_mode_hdr10_plus_only)
+    com.nuvio.tv.data.local.Dv7FelFallbackMode.ALL_FEL -> stringResource(R.string.dv7_fel_mode_all_fel)
+}
+
+@Composable
+private fun hdr10PlusToDv81ModeLabel(mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode): String = when (mode) {
+    com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF -> stringResource(R.string.hdr10_plus_to_dv81_mode_off)
+    com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.AUTO -> stringResource(R.string.hdr10_plus_to_dv81_mode_auto)
+    com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.ON -> stringResource(R.string.hdr10_plus_to_dv81_mode_on)
+}
+
+@Composable
 internal fun mpvHardwareDecodeModeLabel(mode: MpvHardwareDecodeMode): String = when (mode) {
     MpvHardwareDecodeMode.LEGACY_DIRECT_COPY -> stringResource(R.string.audio_mpv_hwdec_legacy_direct_copy)
     MpvHardwareDecodeMode.AUTO_SAFE -> stringResource(R.string.audio_mpv_hwdec_auto_safe)
@@ -354,7 +388,9 @@ internal fun VideoSettingsDialogs(
     dialog: PlaybackDialog?,
     settings: PlayerSettings,
     onUpdate: PlaybackSettingsUpdate,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    hdr10PlusToDv81Mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode = com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF
 ) {
     when (dialog) {
         PlaybackDialog.FRAME_RATE_MATCHING -> FrameRateMatchingDialog(
@@ -378,6 +414,22 @@ internal fun VideoSettingsDialogs(
             nativeFelUsable = rememberNativeFelUsable(),
             onModeSelected = { mode ->
                 onUpdate { setDv7HandlingMode(mode) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
+        PlaybackDialog.DV7_FEL_FALLBACK_MODE -> Dv7FelFallbackModeDialog(
+            selectedMode = dv7FelFallbackMode,
+            onModeSelected = { mode ->
+                onUpdate { setDv7FelFallbackMode(mode) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
+        PlaybackDialog.HDR10_PLUS_TO_DV81_MODE -> Hdr10PlusToDv81ModeDialog(
+            selectedMode = hdr10PlusToDv81Mode,
+            onModeSelected = { mode ->
+                onUpdate { setHdr10PlusToDv81Mode(mode) }
                 onDismiss()
             },
             onDismiss = onDismiss
@@ -632,6 +684,76 @@ private fun MpvDirectDecodeModeDialog(
     SettingsSingleChoiceDialog(
         title = stringResource(R.string.mpv_direct_decode_title),
         subtitle = stringResource(R.string.mpv_direct_decode_dialog_subtitle),
+        options = options,
+        selectedValue = selectedMode,
+        onOptionSelected = onModeSelected,
+        onDismiss = onDismiss,
+        width = 460.dp,
+        maxHeight = 360.dp
+    )
+}
+
+@Composable
+private fun Dv7FelFallbackModeDialog(
+    selectedMode: com.nuvio.tv.data.local.Dv7FelFallbackMode,
+    onModeSelected: (com.nuvio.tv.data.local.Dv7FelFallbackMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+            stringResource(R.string.dv7_fel_mode_off),
+            stringResource(R.string.dv7_fel_mode_off_desc)
+        ),
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Dv7FelFallbackMode.HDR10_PLUS_ONLY,
+            stringResource(R.string.dv7_fel_mode_hdr10_plus_only),
+            stringResource(R.string.dv7_fel_mode_hdr10_plus_only_desc)
+        ),
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Dv7FelFallbackMode.ALL_FEL,
+            stringResource(R.string.dv7_fel_mode_all_fel),
+            stringResource(R.string.dv7_fel_mode_all_fel_desc)
+        )
+    )
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.dv7_fel_fallback_title),
+        subtitle = stringResource(R.string.dv7_fel_fallback_dialog_subtitle),
+        options = options,
+        selectedValue = selectedMode,
+        onOptionSelected = onModeSelected,
+        onDismiss = onDismiss,
+        width = 460.dp,
+        maxHeight = 360.dp
+    )
+}
+
+@Composable
+private fun Hdr10PlusToDv81ModeDialog(
+    selectedMode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode,
+    onModeSelected: (com.nuvio.tv.data.local.Hdr10PlusToDv81Mode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF,
+            stringResource(R.string.hdr10_plus_to_dv81_mode_off),
+            stringResource(R.string.hdr10_plus_to_dv81_mode_off_desc)
+        ),
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.AUTO,
+            stringResource(R.string.hdr10_plus_to_dv81_mode_auto),
+            stringResource(R.string.hdr10_plus_to_dv81_mode_auto_desc)
+        ),
+        SettingsPickerOption(
+            com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.ON,
+            stringResource(R.string.hdr10_plus_to_dv81_mode_on),
+            stringResource(R.string.hdr10_plus_to_dv81_mode_on_desc)
+        )
+    )
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.hdr10_plus_to_dv81_title),
+        subtitle = stringResource(R.string.hdr10_plus_to_dv81_dialog_subtitle),
         options = options,
         selectedValue = selectedMode,
         onOptionSelected = onModeSelected,

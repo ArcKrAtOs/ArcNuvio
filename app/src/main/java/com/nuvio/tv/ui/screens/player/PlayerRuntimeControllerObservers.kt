@@ -1820,7 +1820,9 @@ internal fun PlayerRuntimeController.handleVc1PlaybackFailure(errorMessage: Stri
 
 internal fun PlayerRuntimeController.scheduleDeferredPlayerReinitialize(
     fromPositionMs: Long,
-    clearResumeProgress: Boolean = false
+    clearResumeProgress: Boolean = false,
+    startPaused: Boolean = false,
+    flushPlaybackState: Boolean = true
 ) {
     cancelFirstFrameWatchdog()
     RecoveryStepNote.record(RecoveryStepNote.SAME_LINK_REBUILD)
@@ -1840,8 +1842,8 @@ internal fun PlayerRuntimeController.scheduleDeferredPlayerReinitialize(
     scope.launch {
         yield()
         runCatching {
-            val paused = pausedByUser
-            releasePlayer(flushPlaybackState = true, keepTorrentStream = true)
+            val paused = startPaused || pausedByUser
+            releasePlayer(flushPlaybackState = flushPlaybackState, keepTorrentStream = true)
             reinitializeCurrentStream(startPaused = paused)
         }.onFailure { e ->
             _uiState.update {

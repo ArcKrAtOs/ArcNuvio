@@ -1188,6 +1188,11 @@ class PlayerRuntimeController(
     @Volatile internal var hasObservedPlayerSettings: Boolean = false
 
     internal val dv7ToHevcForcedStreamUrls: MutableSet<String> = mutableSetOf()
+    // Streams whose HDR10+ to Dolby Vision 8.1 promotion failed: they replay as plain HEVC.
+    internal val hdr10PlusToDv81DisarmedStreamUrls: MutableSet<String> = mutableSetOf()
+    // Stats generation of the current playback when HDR10+ to DV8.1 is armed, else null.
+    @Volatile internal var hdr10PlusToDv81ArmedGeneration: Long? = null
+    @Volatile internal var hdr10PlusToDv81LastDisarmReason: String? = null
     // AM9 native FEL: streams that left the native dual-layer path (MEL, non-P7 RPU, device error or
     // stall) and are re-prepared on the AUTO path.
     internal val nativeFelDisabledStreamUrls: MutableSet<String> = mutableSetOf()

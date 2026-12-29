@@ -61,7 +61,11 @@ internal class DolbyVisionExtractorsFactory(
     autoSyncObservesText: Boolean = false,
     private val zeroDoviLevel5: Boolean = false,
     private val smartCmv4Upgrade: Boolean = false,
-    private val oneGbBox: Boolean = false
+    private val oneGbBox: Boolean = false,
+    private val inspectDolbyVisionRpu: Boolean = false,
+    private val dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    private val statsGeneration: Long = DolbyVisionConversionStats.currentGeneration(),
+    private val hdr10PlusToDv81Config: Hdr10PlusToDv81Config? = null
 ) : ExtractorsFactory {
 
     private val subtitleParsers =
@@ -108,6 +112,10 @@ internal class DolbyVisionExtractorsFactory(
                     injectHdr10Sei = injectHdr10Sei,
                     zeroDoviLevel5 = zeroDoviLevel5,
                     smartCmv4Upgrade = smartCmv4Upgrade,
+                    inspectRpuEnabled = inspectDolbyVisionRpu,
+                    dv7FelFallbackMode = dv7FelFallbackMode,
+                    statsGeneration = statsGeneration,
+                    hdr10PlusToDv81Config = hdr10PlusToDv81Config
                 )
             ).also {
                 it.setCuesOutOfReach(cuesOutOfReach)
@@ -163,8 +171,14 @@ internal fun hasFourByteStartCode(sample: ByteArray, length: Int): Boolean =
 internal object DolbyVisionConversionStats {
     const val LIVE_DM_WRITER_EXTRACTOR = 0
     const val LIVE_DM_WRITER_RENDERER = 1
+    private val generationCounter = AtomicLong(0L)
     @Volatile var session = DolbyVisionStatsSession(); private set
-    fun reset() { session = DolbyVisionStatsSession() }
+    fun reset(): Long {
+        val next = generationCounter.incrementAndGet()
+        session = DolbyVisionStatsSession()
+        return next
+    }
+    fun currentGeneration(): Long = generationCounter.get()
     fun getCodecStringRewriteCount() = session.getCodecStringRewriteCount()
     fun getRpuDropCount() = session.getRpuDropCount()
     fun getLastSourceProfile() = session.getLastSourceProfile()
@@ -173,6 +187,25 @@ internal object DolbyVisionConversionStats {
     fun getLastElType() = session.getLastElType()
     fun getElPresent() = session.getElPresent()
     fun getLastRpuMetadata() = session.getLastRpuMetadata()
+    fun getLastInspectedRpuMetadata() = session.getLastInspectedRpuMetadata()
+    fun getLastBlSignalCompatibilityId() = session.getLastBlSignalCompatibilityId()
+    fun wasFelFallbackApplied() = session.wasFelFallbackApplied()
+    fun wasFelFallbackHdr10Plus() = session.wasFelFallbackHdr10Plus()
+    fun recordInspectedRpuMetadata(metadata: DolbyVisionRpuMetadata?, generation: Long = currentGeneration()) {
+        if (generation == currentGeneration()) session.recordInspectedRpuMetadata(metadata)
+    }
+    fun recordBlSignalCompatibilityId(id: Int?, generation: Long = currentGeneration()) {
+        if (generation == currentGeneration()) session.recordBlSignalCompatibilityId(id)
+    }
+    fun recordFelFallbackApplied(hdr10Plus: Boolean, generation: Long = currentGeneration()) {
+        if (generation == currentGeneration()) session.recordFelFallbackApplied(hdr10Plus)
+    }
+    fun recordHdr10PlusL1Method(generation: Long, methodLabel: String) {
+        if (generation == currentGeneration()) session.recordHdr10PlusL1Method(methodLabel)
+    }
+    fun recordHdr10PlusV0Repairs(generation: Long, count: Long) {
+        if (generation == currentGeneration()) session.recordHdr10PlusV0Repairs(count)
+    }
     fun getFirstDm() = session.getFirstDm()
     fun liveDmAt(positionUs: Long) = session.liveDmAt(positionUs)
 }
@@ -191,6 +224,13 @@ internal class DolbyVisionStatsSession {
     @Volatile private var elPresent: Boolean? = null
     // Static HDR metadata read from the current stream's first RPU.
     @Volatile private var lastRpuMetadata: DoviBridge.RpuStaticMetadata? = null
+    // Parsed DV RPU inspection summary (profile, MEL/FEL, CM version).
+    @Volatile private var lastInspectedRpuMetadata: DolbyVisionRpuMetadata? = null
+    @Volatile private var lastBlSignalCompatibilityId: Int? = null
+    @Volatile private var felFallbackApplied: Boolean = false
+    @Volatile private var felFallbackHdr10Plus: Boolean = false
+    @Volatile private var hdr10PlusL1Method: String? = null
+    private val hdr10PlusV0Repairs = AtomicLong(0L)
 
     // HUD: RPU display-management summaries keyed by media time (us). The feeders (extractor hooks,
     // native FEL renderer) run seconds ahead of playback, so the HUD shows the entry at the playback position.
@@ -221,6 +261,12 @@ internal class DolbyVisionStatsSession {
         lastElType = null
         elPresent = null
         lastRpuMetadata = null
+        lastInspectedRpuMetadata = null
+        lastBlSignalCompatibilityId = null
+        felFallbackApplied = false
+        felFallbackHdr10Plus = false
+        hdr10PlusL1Method = null
+        hdr10PlusV0Repairs.set(0L)
         liveDmInserts.set(0)
         liveDm.clear()
         resetLiveDmThrottle()
@@ -289,6 +335,39 @@ internal class DolbyVisionStatsSession {
     }
 
     @Synchronized fun getLastRpuMetadata(): DoviBridge.RpuStaticMetadata? = lastRpuMetadata
+
+    @Synchronized fun recordInspectedRpuMetadata(metadata: DolbyVisionRpuMetadata?) {
+        if (metadata != null) lastInspectedRpuMetadata = metadata
+    }
+
+    @Synchronized fun getLastInspectedRpuMetadata(): DolbyVisionRpuMetadata? = lastInspectedRpuMetadata
+
+    @Synchronized fun recordBlSignalCompatibilityId(id: Int?) {
+        if (id != null) lastBlSignalCompatibilityId = id
+    }
+
+    @Synchronized fun getLastBlSignalCompatibilityId(): Int? = lastBlSignalCompatibilityId
+
+    @Synchronized fun recordFelFallbackApplied(hdr10Plus: Boolean) {
+        felFallbackApplied = true
+        felFallbackHdr10Plus = hdr10Plus
+    }
+
+    @Synchronized fun wasFelFallbackApplied(): Boolean = felFallbackApplied
+
+    @Synchronized fun wasFelFallbackHdr10Plus(): Boolean = felFallbackHdr10Plus
+
+    @Synchronized fun recordHdr10PlusL1Method(methodLabel: String) {
+        hdr10PlusL1Method = methodLabel
+    }
+
+    fun getHdr10PlusL1Method(): String? = hdr10PlusL1Method
+
+    fun recordHdr10PlusV0Repairs(count: Long) {
+        if (count > 0L) hdr10PlusV0Repairs.addAndGet(count)
+    }
+
+    fun getHdr10PlusV0Repairs(): Long = hdr10PlusV0Repairs.get()
 
     @Synchronized fun recordRpuDrop() {
         rpuDropCount.incrementAndGet()

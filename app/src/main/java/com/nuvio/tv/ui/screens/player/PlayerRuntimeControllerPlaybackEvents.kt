@@ -3359,54 +3359,44 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         val effectiveMime = activeVideoFormat?.sampleMimeType ?: currentVideoTrackMimeType
         val effectiveCodecs = activeVideoFormat?.codecs ?: currentVideoTrackCodecs
         val effectiveColorTransfer = activeVideoFormat?.colorInfo?.colorTransfer ?: currentVideoTrackColorTransfer
-        val codecProfile = effectiveCodecs?.trim()?.lowercase()?.let {
-            Regex("^(?:dvhe|dvh1|dvav|dva1|dav1)\\.(\\d+)\\.").find(it)?.groupValues?.get(1)?.toIntOrNull()
+        val firstDm = com.nuvio.tv.core.player.DolbyVisionConversionStats.getFirstDm()
+        val cmVersion = when (firstDm?.cmVersion) {
+            40 -> com.nuvio.tv.core.player.DolbyVisionCmVersion.CMV4_0
+            29 -> com.nuvio.tv.core.player.DolbyVisionCmVersion.CMV2_9
+            else -> null
         }
-        val effectiveProfile = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSourceProfile() ?: codecProfile
-        if (effectiveProfile != null) {
-            val elLabel = when (com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastElType()) {
-                1 -> "MEL"
-                2 -> "FEL"
-                else -> null
-            }
-            val profilePart = when (effectiveProfile) {
-                7 -> if (elLabel != null) "Profile 7 $elLabel" else "Profile 7"
-                8 -> {
-                    val sub = when (effectiveColorTransfer) {
-                        androidx.media3.common.C.COLOR_TRANSFER_ST2084 -> "8.1"
-                        androidx.media3.common.C.COLOR_TRANSFER_HLG -> "8.4"
-                        androidx.media3.common.C.COLOR_TRANSFER_SDR -> "8.2"
-                        else -> "8"
-                    }
-                    "Profile $sub"
+        val inspectedRpu = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastInspectedRpuMetadata()
+            ?: (com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSourceProfile() ?: firstDm?.guessedProfile)?.let { profile ->
+                val el = when (com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastElType() ?: firstDm?.elType) {
+                    1 -> com.nuvio.tv.core.player.DolbyVisionEnhancementLayer.MEL
+                    2 -> com.nuvio.tv.core.player.DolbyVisionEnhancementLayer.FEL
+                    else -> null
                 }
-                else -> "Profile $effectiveProfile"
+                com.nuvio.tv.core.player.DolbyVisionRpuMetadata(
+                    profile = profile,
+                    enhancementLayer = el,
+                    cmVersion = cmVersion
+                )
             }
-            val convertedToDv81 = com.nuvio.tv.core.player.DoviBridge.getConversionSuccessCount() > 0L ||
-                com.nuvio.tv.core.player.DolbyVisionConversionStats.getCodecStringRewriteCount() > 0L
-            val conversionMode = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSelectedConversionMode()
-            val isHevcBaseLayer =
-                (effectiveMime != null && effectiveMime.equals(androidx.media3.common.MimeTypes.VIDEO_H265, ignoreCase = true)) ||
-                    (isMapDv7ToHevcActiveForCurrentPlayback && effectiveProfile == 7)
-            val targetSuffix = when {
-                isHevcBaseLayer -> {
-                    val fallbackFormat = when (effectiveColorTransfer) {
-                        androidx.media3.common.C.COLOR_TRANSFER_HLG -> "HLG"
-                        androidx.media3.common.C.COLOR_TRANSFER_SDR -> "SDR"
-                        else -> "HDR10"
-                    }
-                    " → $fallbackFormat"
-                }
-                convertedToDv81 && conversionMode != 0 -> {
-                    val targetProfile = if (conversionMode == 3) "8.4" else "8.1"
-                    if (effectiveProfile != 8 || targetProfile == "8.4") " → $targetProfile" else ""
-                }
-                else -> ""
-            }
-            "$profilePart$targetSuffix"
-        } else {
-            null
-        }
+        com.nuvio.tv.ui.screens.player.Hdr10PlusDv81Playback.streamInfoLabel(
+            // Per active format: in a multi-video MKV only the promoted track is DV 8.1.
+            promoted = com.nuvio.tv.ui.screens.player.Hdr10PlusDv81DecoderSelection.isPromoted(activeVideoFormat),
+            activeVideoMimeType = effectiveMime
+        ) ?: com.nuvio.tv.core.player.DolbyVisionMetadataFormatter.formatStreamInfoLabel(
+            rpuMetadata = inspectedRpu,
+            sourceProfile = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSourceProfile(),
+            blSignalCompatibilityId = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastBlSignalCompatibilityId(),
+            activeVideoMimeType = effectiveMime,
+            activeVideoCodecs = effectiveCodecs,
+            colorTransfer = effectiveColorTransfer,
+            convertedToDv81 = com.nuvio.tv.core.player.DoviBridge.getConversionSuccessCount() > 0L ||
+                com.nuvio.tv.core.player.DolbyVisionConversionStats.getCodecStringRewriteCount() > 0L,
+            playingBaseLayerFallback = isMapDv7ToHevcActiveForCurrentPlayback ||
+                com.nuvio.tv.core.player.DolbyVisionConversionStats.wasFelFallbackApplied(),
+            conversionMode = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSelectedConversionMode(),
+            activeVideoDecoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName,
+            playingHdr10PlusFallback = com.nuvio.tv.core.player.DolbyVisionConversionStats.wasFelFallbackHdr10Plus()
+        )
     } else {
         null
     }

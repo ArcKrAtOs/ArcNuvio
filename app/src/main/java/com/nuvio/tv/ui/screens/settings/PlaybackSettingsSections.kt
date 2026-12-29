@@ -58,6 +58,8 @@ internal fun PlaybackSettingsSections(
     transparentLetterbox: Boolean,
     zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
+    dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    hdr10PlusToDv81Mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode = com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
@@ -116,6 +118,8 @@ internal fun PlaybackSettingsSections(
                             menuButton = menuButton,
                             zeroDoviLevel5 = zeroDoviLevel5,
                             releaseDecoderOnBackground = releaseDecoderOnBackground,
+                            dv7FelFallbackMode = dv7FelFallbackMode,
+                            hdr10PlusToDv81Mode = hdr10PlusToDv81Mode,
                             onUpdate = onUpdate,
                             onOpenDialog = onOpenDialog,
                             onMemorySettingChanged = onMemorySettingChanged,
@@ -153,6 +157,8 @@ internal fun PlaybackSettingsSections(
                         menuButton = menuButton,
                         zeroDoviLevel5 = zeroDoviLevel5,
                         releaseDecoderOnBackground = releaseDecoderOnBackground,
+                        dv7FelFallbackMode = dv7FelFallbackMode,
+                        hdr10PlusToDv81Mode = hdr10PlusToDv81Mode,
                         onUpdate = onUpdate,
                         onOpenDialog = onOpenDialog,
                         onMemorySettingChanged = onMemorySettingChanged,
@@ -179,6 +185,8 @@ private fun PlaybackSectionContent(
     menuButton: MenuButton?,
     zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
+    dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode,
+    hdr10PlusToDv81Mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
@@ -222,7 +230,7 @@ private fun PlaybackSectionContent(
         }
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, onUpdate, onOpenDialog)
+        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, dv7FelFallbackMode, hdr10PlusToDv81Mode, onUpdate, onOpenDialog)
         PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
         PlaybackSection.P2P -> PlaybackP2pSection(p2p, onUpdate, onOpenDialog, onClearTorrentCache)
     }
@@ -339,7 +347,9 @@ internal fun PlaybackSettingsDialogs(
     installedAddonNames: List<String>,
     enabledPluginNames: List<String>,
     onUpdate: PlaybackSettingsUpdate,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    dv7FelFallbackMode: com.nuvio.tv.data.local.Dv7FelFallbackMode = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF,
+    hdr10PlusToDv81Mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode = com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF
 ) {
     when (dialog) {
         null -> Unit
@@ -372,7 +382,7 @@ internal fun PlaybackSettingsDialogs(
             AutoPlaySettingsDialogs(dialog, settings, installedAddonNames, enabledPluginNames, onUpdate, onDismiss)
             AudioSettingsDialogs(dialog, settings, onUpdate, onDismiss)
             SubtitleSettingsDialogs(dialog, settings, onUpdate, onDismiss)
-            VideoSettingsDialogs(dialog, settings, onUpdate, onDismiss)
+            VideoSettingsDialogs(dialog, settings, onUpdate, onDismiss, dv7FelFallbackMode, hdr10PlusToDv81Mode)
             P2pSettingsDialogs(dialog, p2p, onUpdate, onDismiss)
         }
     }

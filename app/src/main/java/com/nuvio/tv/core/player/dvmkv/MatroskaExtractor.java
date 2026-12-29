@@ -250,6 +250,26 @@ public class MatroskaExtractor implements Extractor {
         @Nullable String codecs, @Nullable byte[] dolbyVisionConfigBytes) {
       return null;
     }
+
+    int FEL_FALLBACK_KEEP_DV = -1;
+    int FEL_FALLBACK_CONTINUE = 0;
+    int FEL_FALLBACK_APPLY = 1;
+
+    int HDR10_PLUS_STATE_UNKNOWN = -1;
+    int HDR10_PLUS_STATE_ABSENT = 0;
+    int HDR10_PLUS_STATE_PRESENT = 1;
+
+    default boolean needsDolbyVisionRpuInspection() {
+      return false;
+    }
+
+    default int evaluateProfile7FelFallback(
+        @Nullable com.nuvio.tv.core.player.DolbyVisionRpuMetadata rpuMetadata,
+        int hdr10PlusSeiState) {
+      return FEL_FALLBACK_KEEP_DV;
+    }
+
+    default void onDolbyVisionFelFallbackApplied(boolean hdr10PlusPresent) {}
   }
 
   /**

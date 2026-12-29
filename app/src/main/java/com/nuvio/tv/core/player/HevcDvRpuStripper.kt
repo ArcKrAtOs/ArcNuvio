@@ -62,7 +62,7 @@ internal object HevcDvRpuStripper {
             }
             pos = nalStart + nalSize
         }
-        return changed
+        return changed && out.size() > 0
     }
 
     private fun readLengthField(

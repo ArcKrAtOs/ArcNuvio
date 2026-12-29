@@ -65,24 +65,56 @@ internal class DecodeOrderPtsVideoRenderer(
     private var levelRelabel: H264LevelLabel.Relabel? = null
     private var frameRateWithheld = false
 
-    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
-        super.supportsFormat(
+    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int {
+        val marker = Hdr10PlusDv81DecoderSelection.markerOf(format)
+        if (marker != null) {
+            val probe = marker.probeFormat(format)
+            return super.supportsFormat(Hdr10PlusDv81DecoderSelection.dvOnlySelector(probe), probe)
+        }
+        return super.supportsFormat(
             withoutAndroidSoftwareAv1(mediaCodecSelector, format, dav1dLoaded),
             H264LevelLabel.relabel(format)?.format ?: format
         )
+    }
 
     override fun getDecoderInfos(
         mediaCodecSelector: MediaCodecSelector,
         format: Format,
         requiresSecureDecoder: Boolean
-    ): List<MediaCodecInfo> = hardwareFirstVideoDecoders(
-        format,
-        super.getDecoderInfos(
-            withoutAndroidSoftwareAv1(mediaCodecSelector, format, dav1dLoaded),
+    ): List<MediaCodecInfo> {
+        val marker = Hdr10PlusDv81DecoderSelection.markerOf(format)
+        if (marker != null) {
+            // HDR10+ promoted to Dolby Vision 8.1: DV-only decoders, checked on the probe format.
+            val probe = marker.probeFormat(format)
+            return hardwareFirstVideoDecoders(
+                probe,
+                super.getDecoderInfos(
+                    Hdr10PlusDv81DecoderSelection.dvOnlySelector(probe),
+                    probe,
+                    requiresSecureDecoder
+                )
+            )
+        }
+        return hardwareFirstVideoDecoders(
             format,
-            requiresSecureDecoder
+            super.getDecoderInfos(
+                withoutAndroidSoftwareAv1(mediaCodecSelector, format, dav1dLoaded),
+                format,
+                requiresSecureDecoder
+            )
         )
-    )
+    }
+
+    override fun canReuseCodec(
+        codecInfo: MediaCodecInfo,
+        oldFormat: Format,
+        newFormat: Format
+    ): DecoderReuseEvaluation {
+        if (Hdr10PlusDv81DecoderSelection.reuseAllowed(codecInfo, oldFormat, newFormat) == false) {
+            return Hdr10PlusDv81DecoderSelection.refusedReuse(codecInfo, oldFormat, newFormat)
+        }
+        return super.canReuseCodec(codecInfo, oldFormat, newFormat)
+    }
 
     override fun getMediaCodecConfiguration(
         codecInfo: MediaCodecInfo,

@@ -85,6 +85,8 @@ class PlaybackSettingsViewModel @Inject constructor(
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
     val zeroDoviLevel5: Flow<Boolean> = deviceLocalPlayerPreferences.zeroDoviLevel5
     val smartDoviCmv4Upgrade: Flow<Boolean> = deviceLocalPlayerPreferences.smartDoviCmv4Upgrade
+    val dv7FelFallbackMode: Flow<com.nuvio.tv.data.local.Dv7FelFallbackMode> = deviceLocalPlayerPreferences.dv7FelFallbackMode
+    val hdr10PlusToDv81Mode: Flow<com.nuvio.tv.data.local.Hdr10PlusToDv81Mode> = deviceLocalPlayerPreferences.hdr10PlusToDv81Mode
     val releaseDecoderOnBackground: Flow<Boolean> = deviceLocalPlayerPreferences.releaseDecoderOnBackground
     val trailerSettings: Flow<TrailerSettings> = trailerSettingsDataStore.settings
     val torrentSettingsFlow: Flow<TorrentSettingsData> = torrentSettings.settings
@@ -449,6 +451,14 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setSmartDoviCmv4Upgrade(enabled: Boolean) {
         deviceLocalPlayerPreferences.setSmartDoviCmv4Upgrade(enabled)
+    }
+
+    suspend fun setDv7FelFallbackMode(mode: com.nuvio.tv.data.local.Dv7FelFallbackMode) {
+        deviceLocalPlayerPreferences.setDv7FelFallbackMode(mode)
+    }
+
+    suspend fun setHdr10PlusToDv81Mode(mode: com.nuvio.tv.data.local.Hdr10PlusToDv81Mode) {
+        deviceLocalPlayerPreferences.setHdr10PlusToDv81Mode(mode)
     }
 
     suspend fun setUseLibass(enabled: Boolean) {

@@ -118,6 +118,12 @@ internal fun PlaybackSettingsContent(
     val menuButton by viewModel.menuButton.collectAsStateWithLifecycle(initialValue = null)
     val viewingStyle by viewModel.viewingStyle.collectAsStateWithLifecycle(initialValue = null)
     val zeroDoviLevel5 by viewModel.zeroDoviLevel5.collectAsStateWithLifecycle(initialValue = false)
+    val dv7FelFallbackMode by viewModel.dv7FelFallbackMode.collectAsStateWithLifecycle(
+        initialValue = com.nuvio.tv.data.local.Dv7FelFallbackMode.OFF
+    )
+    val hdr10PlusToDv81Mode by viewModel.hdr10PlusToDv81Mode.collectAsStateWithLifecycle(
+        initialValue = com.nuvio.tv.data.local.Hdr10PlusToDv81Mode.OFF
+    )
     val releaseDecoderOnBackground by viewModel.releaseDecoderOnBackground.collectAsStateWithLifecycle(initialValue = false)
     val torrentSettings by viewModel.torrentSettingsFlow.collectAsStateWithLifecycle(initialValue = TorrentSettingsData())
     val torrentCacheState by viewModel.torrentCacheState.collectAsStateWithLifecycle()
@@ -208,6 +214,8 @@ internal fun PlaybackSettingsContent(
                 menuButton = menuButton,
                 zeroDoviLevel5 = zeroDoviLevel5,
                 releaseDecoderOnBackground = releaseDecoderOnBackground,
+                dv7FelFallbackMode = dv7FelFallbackMode,
+                hdr10PlusToDv81Mode = hdr10PlusToDv81Mode,
                 onUpdate = onUpdate,
                 onOpenDialog = { openDialog = it },
                 onMemorySettingChanged = { memoryUsageTrigger++ },
@@ -268,6 +276,8 @@ internal fun PlaybackSettingsContent(
         p2p = p2p,
         installedAddonNames = installedAddonNames,
         enabledPluginNames = enabledPluginNames,
+        dv7FelFallbackMode = dv7FelFallbackMode,
+        hdr10PlusToDv81Mode = hdr10PlusToDv81Mode,
         onUpdate = onUpdate,
         onDismiss = { openDialog = null }
     )
