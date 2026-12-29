@@ -986,11 +986,14 @@ fun ModernHomeContent(
             val isTrailerPlayingFullscreenState = remember(
                 trailerPlaybackTarget,
                 fullScreenBackdrop,
+                framedFullScreenBackdrop,
                 shouldPlayCatalogHeroTrailerState,
                 shouldPlayCollectionHeroVideoState
             ) {
                 derivedStateOf {
-                    trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW && fullScreenBackdrop &&
+                    trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW &&
+                        fullScreenBackdrop &&
+                        !framedFullScreenBackdrop &&
                         (shouldPlayCatalogHeroTrailerState.value || shouldPlayCollectionHeroVideoState.value) &&
                         heroTrailerFirstFrameRendered
                 }
@@ -1524,7 +1527,7 @@ private fun ModernHomeHero(
         mdbListRatingOrder = mdbListRatingOrder,
         trailerPlaying = {
             val state = heroSceneState()
-            trailerShowing() && !state.featheredTrailer && state.fullScreenBackdrop
+            trailerShowing() && !state.featheredTrailer && state.fullScreenBackdrop && !state.framedFullScreenBackdrop
         },
         descriptionMaxLines = descriptionMaxLines,
         logoHeight = logoHeight,
