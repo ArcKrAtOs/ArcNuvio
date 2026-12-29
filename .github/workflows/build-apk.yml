@@ -133,6 +133,10 @@ jobs:
           set_prop TMDB_API_KEY "${TMDB_API_KEY}"
           set_prop TVDB_API_KEY "${TVDB_API_KEY}"
           set_prop IMDB_RATINGS_API_BASE_URL "${IMDB_RATINGS_API_BASE_URL}"
+          set_prop DOVI_NATIVE_ENABLED "true"
+          set_prop DOVI_EXTRACTOR_HOOK_READY "true"
+          set_prop DOVI_ENABLE_REAL_LINK "true"
+          set_prop DOVI_LIBDOVI_PREBUILT_ROOT "DV7/libdovi"
 
           if ! grep -Eq '^[[:space:]]*NUVIO_SUPABASE_URL[[:space:]]*=[[:space:]]*.+$' local.properties; then
             echo "::error::Missing secret NUVIO_SUPABASE_URL (or LOCAL_PROPERTIES_BASE64)" >&2

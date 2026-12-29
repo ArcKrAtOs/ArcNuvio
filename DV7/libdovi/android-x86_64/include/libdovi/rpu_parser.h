@@ -5,8 +5,8 @@
 
 
 #define RPU_PARSER_MAJOR 3
-#define RPU_PARSER_MINOR 3
-#define RPU_PARSER_PATCH 2
+#define RPU_PARSER_MINOR 5
+#define RPU_PARSER_PATCH 0
 
 
 #include <stddef.h>
@@ -483,6 +483,7 @@ typedef struct {
     const DoviExtMetadataBlockLevel11 *level11;
     const DoviExtMetadataBlockLevel254 *level254;
     const DoviExtMetadataBlockLevel255 *level255;
+    const DoviData *level253;
 } DoviDmData;
 
 /**
@@ -739,6 +740,30 @@ const DoviData *dovi_write_av1_rpu_metadata_obu_t35_payload(DoviRpuOpaque *ptr);
  * If an error occurs in the writing, it is logged to RpuOpaque.error
  */
 const DoviData *dovi_write_av1_rpu_metadata_obu_t35_complete(DoviRpuOpaque *ptr);
+
+/**
+ * # Safety
+ * The struct pointer must be valid.
+ *
+ * Adds default CMv4.0 extension metadata (L3, L9, L11, L254) to the RPU.
+ * Does nothing if CMv4.0 metadata is already present.
+ *
+ * Returns 1 if metadata was added, 0 if already present, -1 on error.
+ * If an error occurs, it is logged to RpuOpaque.error.
+ */
+int32_t dovi_rpu_add_cmv40_safe_default_metadata(DoviRpuOpaque *ptr);
+
+/**
+ * # Safety
+ * The struct pointer must be valid.
+ *
+ * Removes the CMv4.0 extension metadata from the RPU, leaving a CMv2.9-only RPU.
+ * Does nothing if CMv4.0 metadata is not present.
+ *
+ * Returns 0 on success, -1 on error.
+ * If an error occurs, it is logged to RpuOpaque.error.
+ */
+int32_t dovi_rpu_remove_cmv40_metadata(DoviRpuOpaque *ptr);
 
 #ifdef __cplusplus
 }  // extern "C"

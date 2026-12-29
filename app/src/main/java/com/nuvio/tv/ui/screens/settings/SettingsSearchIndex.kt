@@ -283,6 +283,7 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(R.string.sub_libass_render_scale, R.string.sub_libass_render_scale_sub, SettingsCategory.ADVANCED, modes = SettingsSearchModes.ADVANCED),
     SettingsSearchEntry(R.string.playback_dim_hdr_overlays, R.string.playback_dim_hdr_overlays_sub, SettingsCategory.PLAYBACK, playback = PlaybackSection.VIDEO, modes = SettingsSearchModes.ADVANCED),
     SettingsSearchEntry(R.string.audio_zero_dovi_l5_title, R.string.audio_zero_dovi_l5_sub, SettingsCategory.ADVANCED, modes = SettingsSearchModes.ADVANCED, keywords = listOf("dolby vision", "letterbox", "l5")),
+    SettingsSearchEntry(R.string.audio_smart_dovi_cmv4_title, R.string.audio_smart_dovi_cmv4_sub, SettingsCategory.ADVANCED, modes = SettingsSearchModes.ADVANCED, keywords = listOf("dolby vision", "cmv4", "cmv2.9", "libdovi")),
     SettingsSearchEntry(R.string.playback_afr_mode, 0, SettingsCategory.PLAYBACK, playback = PlaybackSection.VIDEO, modes = SettingsSearchModes.ADVANCED, keywords = listOf("afr", "refresh rate", "24p", "hz")),
     SettingsSearchEntry(R.string.playback_resolution_matching, 0, SettingsCategory.PLAYBACK, playback = PlaybackSection.VIDEO, modes = SettingsSearchModes.ADVANCED),
     SettingsSearchEntry(R.string.playback_afr_other_sizes, R.string.playback_afr_other_sizes_sub, SettingsCategory.PLAYBACK, playback = PlaybackSection.VIDEO, modes = SettingsSearchModes.ADVANCED, keywords = listOf("afr", "refresh rate", "resolution", "4k", "24p", "hz")),

@@ -1750,6 +1750,10 @@ internal fun PlayerRuntimeController.initializePlayer(
             if (zeroDoviLevel5) {
                 Log.i(PlayerRuntimeController.TAG, "DV_L5_ZERO: enabled — will zero non-zero DV Level 5 offsets")
             }
+            val smartCmv4Upgrade = deviceLocalPlayerPreferences.smartDoviCmv4Upgrade.first() && DoviBridge.isAvailable()
+            if (smartCmv4Upgrade) {
+                Log.i(PlayerRuntimeController.TAG, "DV_CMV4_UPGRADE: enabled — will append safe default CMv4.0 metadata on eligible CMv2.9 streams")
+            }
 
             // The factory is always used. When no DV
             // feature is active it wraps with an inactive config - only the
@@ -1781,6 +1785,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         injectHdr10Sei = playerSettings.injectHdr10MetadataOnStrip,
                         autoSyncObservesText = autoSyncObservesText,
                         zeroDoviLevel5 = rewritesAllowed && zeroDoviLevel5,
+                        smartCmv4Upgrade = rewritesAllowed && smartCmv4Upgrade,
                         oneGbBox = BufferSizing.isOneGbBox(context)
                     ).let { MkvFrameTimingExtractorsFactory(it, filmHeaderListener(), startMkvFrameTiming()) }
                         .let { TsFieldPairsExtractorsFactory(it) }

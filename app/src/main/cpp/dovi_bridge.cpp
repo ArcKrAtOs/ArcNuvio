@@ -159,6 +159,38 @@ static inline bool dovi_zero_l5_if_needed(DoviRpuOpaque* rpu) {
     return dovi_rpu_set_active_area_offsets(rpu, 0U, 0U, 0U, 0U) == 0;
 }
 
+static inline bool dovi_has_cmv40_metadata(const DoviVdrDmData* dm) {
+    if (dm == nullptr) {
+        return false;
+    }
+    const DoviDmData& d = dm->dm_data;
+    return d.level254 != nullptr ||
+           d.level3 != nullptr ||
+           d.level8.len > 0U ||
+           d.level9 != nullptr ||
+           d.level10.len > 0U ||
+           d.level11 != nullptr;
+}
+
+static inline bool dovi_upgrade_cmv40_if_needed(DoviRpuOpaque* rpu) {
+#if defined(RPU_PARSER_MAJOR) && (RPU_PARSER_MAJOR > 3 || (RPU_PARSER_MAJOR == 3 && RPU_PARSER_MINOR >= 5))
+    const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
+    if (dm == nullptr) {
+        return false;
+    }
+    const bool already_cmv40 = dovi_has_cmv40_metadata(dm);
+    const bool has_l2_trims = dm->dm_data.level2.len > 0U;
+    dovi_rpu_free_vdr_dm_data(dm);
+    if (already_cmv40 || has_l2_trims) {
+        return false;
+    }
+    return dovi_rpu_add_cmv40_safe_default_metadata(rpu) == 1;
+#else
+    (void)rpu;
+    return false;
+#endif
+}
+
 static inline DoviRpuOpaque* dovi_parse_any_rpu(const std::vector<uint8_t>& payload, std::string* out_error) {
     return dovi_parse_nal_bytes(payload.data(), payload.size(), out_error);
 }
@@ -170,6 +202,7 @@ static inline uint8_t map_conversion_mode(jint mode) {
         case 2:
         case 3:
         case 4:
+        case 5:
             return static_cast<uint8_t>(mode);
         default:
             return 2U;
@@ -466,6 +499,97 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeZeroDoviLevel5NonAllocating(
     (void)offset;
     (void)len;
     (void)outBuffer;
+    return 0;
+#endif
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_nuvio_tv_core_player_DoviBridge_nativeUpgradeDoviCmv40NonAllocating(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jbyteArray sample,
+    jint offset,
+    jint len,
+    jbyteArray outBuffer,
+    jboolean zeroLevel5,
+    jboolean smartCmv4Upgrade
+) {
+#if DOVI_REAL_LINKED
+    if (sample == nullptr || outBuffer == nullptr || len <= 0 || offset < 0) return 0;
+    if (!zeroLevel5 && !smartCmv4Upgrade) return 0;
+
+    thread_local std::vector<uint8_t> input;
+    input.resize(static_cast<size_t>(len));
+    {
+        void* dataPtr = env->GetPrimitiveArrayCritical(sample, nullptr);
+        if (dataPtr == nullptr) return 0;
+        const jsize sampleLen = env->GetArrayLength(sample);
+        if (static_cast<jsize>(offset) + static_cast<jsize>(len) > sampleLen) {
+            env->ReleasePrimitiveArrayCritical(sample, dataPtr, JNI_ABORT);
+            return 0;
+        }
+        std::memcpy(
+            input.data(),
+            reinterpret_cast<const uint8_t*>(dataPtr) + offset,
+            static_cast<size_t>(len)
+        );
+        env->ReleasePrimitiveArrayCritical(sample, dataPtr, JNI_ABORT);
+    }
+
+    const bool hasOriginalHeader = dovi_is_unspec62_header(input.data(), input.size());
+    const uint8_t origHdr0 = hasOriginalHeader ? input[0] : 0U;
+    const uint8_t origHdr1 = hasOriginalHeader ? input[1] : 0U;
+
+    DoviRpuOpaque* rpu = dovi_parse_nal_bytes(input.data(), input.size(), nullptr);
+    if (rpu == nullptr) return 0;
+
+    bool modified = false;
+    if (zeroLevel5 && dovi_zero_l5_if_needed(rpu)) {
+        modified = true;
+    }
+    if (smartCmv4Upgrade && dovi_upgrade_cmv40_if_needed(rpu)) {
+        modified = true;
+    }
+    if (!modified) {
+        dovi_rpu_free(rpu);
+        return 0;
+    }
+
+    const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
+    if (out_data == nullptr || out_data->data == nullptr || out_data->len == 0U) {
+        if (out_data != nullptr) dovi_data_free(out_data);
+        dovi_rpu_free(rpu);
+        return 0;
+    }
+
+    const jsize maxOutLen = env->GetArrayLength(outBuffer);
+    const jsize outLen = static_cast<jsize>(out_data->len);
+    if (outLen > maxOutLen) {
+        dovi_data_free(out_data);
+        dovi_rpu_free(rpu);
+        return -outLen;
+    }
+
+    env->SetByteArrayRegion(outBuffer, 0, outLen, reinterpret_cast<const jbyte*>(out_data->data));
+    if (hasOriginalHeader && outLen >= 2) {
+        jbyte hdr[2] = {
+            static_cast<jbyte>(origHdr0),
+            static_cast<jbyte>(origHdr1)
+        };
+        env->SetByteArrayRegion(outBuffer, 0, 2, hdr);
+    }
+
+    dovi_data_free(out_data);
+    dovi_rpu_free(rpu);
+    return outLen;
+#else
+    (void)env;
+    (void)sample;
+    (void)offset;
+    (void)len;
+    (void)outBuffer;
+    (void)zeroLevel5;
+    (void)smartCmv4Upgrade;
     return 0;
 #endif
 }
@@ -787,7 +911,7 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeGetRpuDmInfo(
         if (d.level11 != nullptr) levels |= 1 << 11;
         if (d.level254 != nullptr) levels |= 1 << 12;
         if (d.level255 != nullptr) levels |= 1 << 13;
-        v[0] = d.level254 != nullptr ? 40 : 29;
+        v[0] = dovi_has_cmv40_metadata(dm) ? 40 : 29;
         v[1] = levels;
         if (d.level1 != nullptr) {
             v[2] = static_cast<jint>(d.level1->min_pq);
@@ -848,7 +972,8 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
     jint doviProfile,
     jboolean stripDoviRpu,
     jboolean stripHdr10Plus,
-    jboolean zeroDoviLevel5
+    jboolean zeroDoviLevel5,
+    jboolean smartCmv4Upgrade
 ) {
     if (sample == nullptr || outBuffer == nullptr || sampleLen <= 0) return 0LL;
 
@@ -891,9 +1016,9 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
             bool processed = false;
             std::vector<uint8_t> processedNal;
 
-            if (convertDovi || stripDoviRpu || zeroDoviLevel5) {
+            if (convertDovi || stripDoviRpu || zeroDoviLevel5 || smartCmv4Upgrade) {
                 bool isRpu = (nalType == 62);
-                // unspec63 = single-track EL carriage at layer 0. L5-only zeroing keeps the EL.
+                // unspec63 = single-track EL carriage at layer 0. Metadata-only sanitization keeps the EL.
                 bool isEl = (convertDovi || stripDoviRpu) && ((layerId > 0) || (nalType == 63));
                 if (isRpu) {
                     if (stripDoviRpu) {
@@ -907,6 +1032,9 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                             if (dovi_convert_rpu_with_mode(rpu, conversion_mode) >= 0) {
                                 if (zeroDoviLevel5) {
                                     dovi_zero_l5_if_needed(rpu);
+                                }
+                                if (smartCmv4Upgrade) {
+                                    dovi_upgrade_cmv40_if_needed(rpu);
                                 }
                                 const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                 if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
@@ -944,11 +1072,18 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                             }
 #endif
                         }
-                    } else if (zeroDoviLevel5) {
+                    } else if (zeroDoviLevel5 || smartCmv4Upgrade) {
 #if DOVI_REAL_LINKED
                         DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalStart, nalSize, nullptr);
                         if (rpu != nullptr) {
-                            if (dovi_zero_l5_if_needed(rpu)) {
+                            bool modified = false;
+                            if (zeroDoviLevel5 && dovi_zero_l5_if_needed(rpu)) {
+                                modified = true;
+                            }
+                            if (smartCmv4Upgrade && dovi_upgrade_cmv40_if_needed(rpu)) {
+                                modified = true;
+                            }
+                            if (modified) {
                                 const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                 if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
                                     processed = true;
@@ -1030,9 +1165,9 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                 bool processed = false;
                 std::vector<uint8_t> processedNal;
 
-                if (convertDovi || stripDoviRpu || zeroDoviLevel5) {
+                if (convertDovi || stripDoviRpu || zeroDoviLevel5 || smartCmv4Upgrade) {
                     bool isRpu = (nalType == 62);
-                    // unspec63 = single-track EL carriage at layer 0. L5-only zeroing keeps the EL.
+                    // unspec63 = single-track EL carriage at layer 0. Metadata-only sanitization keeps the EL.
                     bool isEl = (convertDovi || stripDoviRpu) && ((layerId > 0) || (nalType == 63));
                     if (isRpu) {
                         if (stripDoviRpu) {
@@ -1046,6 +1181,9 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                                 if (dovi_convert_rpu_with_mode(rpu, conversion_mode) >= 0) {
                                     if (zeroDoviLevel5) {
                                         dovi_zero_l5_if_needed(rpu);
+                                    }
+                                    if (smartCmv4Upgrade) {
+                                        dovi_upgrade_cmv40_if_needed(rpu);
                                     }
                                     const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                     if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
@@ -1080,11 +1218,18 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                                 }
 #endif
                             }
-                        } else if (zeroDoviLevel5) {
+                        } else if (zeroDoviLevel5 || smartCmv4Upgrade) {
 #if DOVI_REAL_LINKED
                             DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalBegin, nalSize, nullptr);
                             if (rpu != nullptr) {
-                                if (dovi_zero_l5_if_needed(rpu)) {
+                                bool modified = false;
+                                if (zeroDoviLevel5 && dovi_zero_l5_if_needed(rpu)) {
+                                    modified = true;
+                                }
+                                if (smartCmv4Upgrade && dovi_upgrade_cmv40_if_needed(rpu)) {
+                                    modified = true;
+                                }
+                                if (modified) {
                                     const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                     if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
                                         processed = true;

@@ -192,13 +192,21 @@ internal fun detailExtrasChanged(now: LayoutSettingsUiState) = differs(
 )
 
 /** How many of the fixes are not as Arc comes. */
-internal fun playbackFixesChanged(now: PlayerSettings, releaseDecoder: Boolean, zeroDoviLevel5: Boolean): Int =
+internal fun playbackFixesChanged(
+    now: PlayerSettings,
+    releaseDecoder: Boolean,
+    zeroDoviLevel5: Boolean,
+    smartDoviCmv4Upgrade: Boolean = false
+): Int =
     listOf<(PlayerSettings) -> Any?>(
         { it.streamAutoPlayEagerReadyEnabled }, { it.rememberAudioDelayPerDevice },
         { it.effectiveTunnelingEnabled }, { it.useSystemPassthrough }, { it.dtsHdTvPassthrough }, { it.libassRenderMode },
         { it.libassRenderScale }, { it.afrSettleDelaySeconds }, { it.dv5ToDv81Enabled }, { it.injectHdr10MetadataOnStrip },
         { it.mpvHardwareDecodeMode }, { it.mpvDirectDecodeMode }, { it.mpvHi10pGnextSoftwareFallbackEnabled }
-    ).count { it(asItComes) != it(now) } + (if (releaseDecoder) 1 else 0) + (if (zeroDoviLevel5) 1 else 0)
+    ).count { it(asItComes) != it(now) } +
+        (if (releaseDecoder) 1 else 0) +
+        (if (zeroDoviLevel5) 1 else 0) +
+        (if (smartDoviCmv4Upgrade) 1 else 0)
 
 @Composable
 internal fun PlaybackFixesDialogs(dialog: PlaybackDialog?, settings: PlayerSettings, onUpdate: PlaybackSettingsUpdate, onDismiss: () -> Unit) {

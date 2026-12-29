@@ -36,7 +36,9 @@ internal class DolbyVisionMatroskaTransformer(
     private val stripHdr10PlusSei: Boolean = false,
     private val injectHdr10Sei: Boolean = false,
     private val zeroDoviLevel5: Boolean = false,
+    private val smartCmv4Upgrade: Boolean = false,
     private val zeroLevel5Rpu: (sample: ByteArray, offset: Int, len: Int) -> Int = DoviBridge::zeroDoviLevel5NonAllocating,
+    private val upgradeCmv40Rpu: (sample: ByteArray, offset: Int, len: Int, zeroLevel5: Boolean, smartCmv4Upgrade: Boolean) -> Int = DoviBridge::upgradeDoviCmv40NonAllocating,
     private val rpuOutputBuffer: () -> ByteArray = { DoviBridge.rpuOutBuffer },
 ) : MatroskaExtractor.DolbyVisionSampleTransformer {
 
@@ -158,7 +160,7 @@ internal class DolbyVisionMatroskaTransformer(
         if (stripRpuOnly) return ByteArray(0)
         val profile = resolveProfile(null, dolbyVisionConfigBytes)
         if (!config.shouldConvert(profile)) {
-            return if (zeroDoviLevel5 && profile != 7) zeroRpuLevel5Nal(blockAdditionalData) else null
+            return if ((zeroDoviLevel5 || smartCmv4Upgrade) && profile != 7) zeroRpuLevel5Nal(blockAdditionalData) else null
         }
         // Fail fast: a stream that is failing every frame stops burning two
         // libdovi calls per frame for nothing.
@@ -219,7 +221,7 @@ internal class DolbyVisionMatroskaTransformer(
         if (stripRpuOnly) return isDv
         val profile = resolveProfile(codecs, dolbyVisionConfigBytes)
         // Unconverted Profile 7 (the AM9's native FEL path) keeps its RPUs untouched until zeroing is tried on it.
-        if (zeroDoviLevel5 && isDv && profile != 7) return true
+        if ((zeroDoviLevel5 || smartCmv4Upgrade) && isDv && profile != 7) return true
         if (config.observeProfile7 && isDv && profile == 7) return true
         return config.shouldConvert(profile)
     }
@@ -304,7 +306,7 @@ internal class DolbyVisionMatroskaTransformer(
         if (stripRpuOnly) {
             if (profile == 5) {
                 if (!shouldStripDv5Rpu(sample, sampleLength, nalUnitLengthFieldLength)) {
-                    if (zeroDoviLevel5 && zeroLevel5InMp4HevcSampleInto(sample, sampleLength, nalUnitLengthFieldLength)) {
+                    if ((zeroDoviLevel5 || smartCmv4Upgrade) && zeroLevel5InMp4HevcSampleInto(sample, sampleLength, nalUnitLengthFieldLength)) {
                         val sanitized = finishScratch()
                         return stripHdr10PlusIfEnabled(sanitized, lastTransformedLength, nalUnitLengthFieldLength) ?: sanitized
                     }
@@ -329,7 +331,7 @@ internal class DolbyVisionMatroskaTransformer(
         val shouldConvertSample = config.shouldConvert(profile) && !(profile == 5 && !config.convertDv5Rpu)
         if (!shouldConvertSample) {
             if (config.observeProfile7 && profile == 7) probeElLayer(sample, sampleLength, nalUnitLengthFieldLength)
-            if (zeroDoviLevel5 && profile != 7 && zeroLevel5InMp4HevcSampleInto(sample, sampleLength, nalUnitLengthFieldLength)) {
+            if ((zeroDoviLevel5 || smartCmv4Upgrade) && profile != 7 && zeroLevel5InMp4HevcSampleInto(sample, sampleLength, nalUnitLengthFieldLength)) {
                 val sanitized = finishScratch()
                 return stripHdr10PlusIfEnabled(sanitized, lastTransformedLength, nalUnitLengthFieldLength) ?: sanitized
             }
@@ -482,7 +484,12 @@ internal class DolbyVisionMatroskaTransformer(
             )
             if (outLen > 0) {
                 config.stats.recordRpusConverted(primaryMode)
-                return DoviBridge.rpuOutBuffer.copyOfRange(0, outLen)
+                val converted = DoviBridge.rpuOutBuffer.copyOfRange(0, outLen)
+                if (smartCmv4Upgrade) {
+                    val upgradedLen = upgradeCmv40Rpu(converted, 0, converted.size, false, true)
+                    if (upgradedLen > 0) return rpuOutputBuffer().copyOfRange(0, upgradedLen)
+                }
+                return converted
             }
             if (config.allowMode2Fallback && primaryMode == 2) {
                 val fallbackLen = DoviBridge.convertDv7RpuToDv81NonAllocating(
@@ -490,20 +497,33 @@ internal class DolbyVisionMatroskaTransformer(
                 )
                 if (fallbackLen > 0) {
                     config.stats.recordRpusConverted(1)
-                    return DoviBridge.rpuOutBuffer.copyOfRange(0, fallbackLen)
+                    val converted = DoviBridge.rpuOutBuffer.copyOfRange(0, fallbackLen)
+                    if (smartCmv4Upgrade) {
+                        val upgradedLen = upgradeCmv40Rpu(converted, 0, converted.size, false, true)
+                        if (upgradedLen > 0) return rpuOutputBuffer().copyOfRange(0, upgradedLen)
+                    }
+                    return converted
                 }
             }
             null
         }
     }
 
+    private fun sanitizeRpuNal(sample: ByteArray, offset: Int, len: Int): Int =
+        if (smartCmv4Upgrade) {
+            upgradeCmv40Rpu(sample, offset, len, zeroDoviLevel5, true)
+        } else {
+            zeroLevel5Rpu(sample, offset, len)
+        }
+
     private fun zeroRpuLevel5Nal(nal: ByteArray): ByteArray? = synchronized(DoviBridge.rpuOutBufferLock) {
-        val outLen = zeroLevel5Rpu(nal, 0, nal.size)
+        val outLen = sanitizeRpuNal(nal, 0, nal.size)
         if (outLen > 0) rpuOutputBuffer().copyOfRange(0, outLen) else null
     }
 
     /**
-     * Rewrites only UNSPEC 62 RPU NALs that carry non-zero Dolby Vision Level 5 offsets,
+     * Rewrites only UNSPEC 62 RPU NALs that carry non-zero Dolby Vision Level 5 offsets
+     * (and/or eligible CMv2.9 RPUs when [smartCmv4Upgrade] is enabled),
      * leaving all other NALs (including enhancement layer NALs on native DV7) untouched.
      * Avoids copying into [scratch] unless at least one RPU NAL is actually modified.
      */
@@ -525,7 +545,7 @@ internal class DolbyVisionMatroskaTransformer(
             val nalType = if (nalSize >= 1) nalUnitTypeAt(sample, offset) else -1
             if (nalType == NAL_TYPE_UNSPEC62) {
                 synchronized(DoviBridge.rpuOutBufferLock) {
-                    val outLen = zeroLevel5Rpu(sample, offset, nalSize)
+                    val outLen = sanitizeRpuNal(sample, offset, nalSize)
                     if (outLen > 0) {
                         if (!changed) {
                             out.reset()
@@ -587,7 +607,7 @@ internal class DolbyVisionMatroskaTransformer(
                         probeElType(sample, offset, nalSize)
                     }
                     val converted = synchronized(DoviBridge.rpuOutBufferLock) {
-                        val outLen = if (rpuConversionAbandoned) {
+                        var outLen = if (rpuConversionAbandoned) {
                             -1
                         } else {
                             DoviBridge.convertDv7RpuToDv81NonAllocating(
@@ -595,6 +615,11 @@ internal class DolbyVisionMatroskaTransformer(
                             )
                         }
                         if (outLen > 0) {
+                            if (smartCmv4Upgrade) {
+                                val convertedCopy = DoviBridge.rpuOutBuffer.copyOfRange(0, outLen)
+                                val upgradedLen = upgradeCmv40Rpu(convertedCopy, 0, convertedCopy.size, false, true)
+                                if (upgradedLen > 0) outLen = upgradedLen
+                            }
                             if (!writeLengthField(out, outLen, nalUnitLengthFieldLength)) return false
                             out.write(DoviBridge.rpuOutBuffer, 0, outLen)
                         }

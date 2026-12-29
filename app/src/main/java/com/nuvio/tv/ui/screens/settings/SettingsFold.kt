@@ -148,7 +148,7 @@ internal enum class SettingsFold(
         R.string.playback_release_decoder_on_background, R.string.autoplay_eager_ready_title, R.string.seek_thumbnails_hardware_title, R.string.audio_remember_delay_per_device,
         R.string.audio_tunneled, R.string.audio_use_system_passthrough, R.string.audio_dtshd_tv_passthrough,
         R.string.sub_libass_render_mode, R.string.sub_libass_render_scale, R.string.playback_afr_settle_delay,
-        R.string.audio_dv5_to_dv81_title, R.string.audio_zero_dovi_l5_title, R.string.audio_inject_hdr10_sei_title,
+        R.string.audio_dv5_to_dv81_title, R.string.audio_zero_dovi_l5_title, R.string.audio_smart_dovi_cmv4_title, R.string.audio_inject_hdr10_sei_title,
         R.string.audio_mpv_hwdec_title, R.string.mpv_direct_decode_title, R.string.audio_mpv_hi10p_gnext_sw_title
     ))
 }

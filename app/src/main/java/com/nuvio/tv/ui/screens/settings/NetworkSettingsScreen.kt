@@ -195,6 +195,7 @@ fun AdvancedSettingsContent(
     )
     val releaseDecoderOnBackground by playbackVm.releaseDecoderOnBackground.collectAsStateWithLifecycle(initialValue = false)
     val zeroDoviLevel5 by playbackVm.zeroDoviLevel5.collectAsStateWithLifecycle(initialValue = false)
+    val smartDoviCmv4Upgrade by playbackVm.smartDoviCmv4Upgrade.collectAsStateWithLifecycle(initialValue = false)
     var playbackDialog by remember { mutableStateOf<PlaybackDialog?>(null) }
     val onPlaybackUpdate: PlaybackSettingsUpdate = remember(playbackVm, scope) { { block -> scope.launch { playbackVm.block() } } }
     PlaybackFixesDialogs(playbackDialog, dvPlayerSettings, onPlaybackUpdate) { playbackDialog = null }
@@ -879,6 +880,7 @@ fun AdvancedSettingsContent(
                     settings = dvPlayerSettings,
                     releaseDecoderOnBackground = releaseDecoderOnBackground,
                     zeroDoviLevel5 = zeroDoviLevel5,
+                    smartDoviCmv4Upgrade = smartDoviCmv4Upgrade,
                     onUpdate = onPlaybackUpdate,
                     onOpenDialog = { playbackDialog = it }
                 )

@@ -60,6 +60,7 @@ internal class DolbyVisionExtractorsFactory(
     private val injectHdr10Sei: Boolean = false,
     autoSyncObservesText: Boolean = false,
     private val zeroDoviLevel5: Boolean = false,
+    private val smartCmv4Upgrade: Boolean = false,
     private val oneGbBox: Boolean = false
 ) : ExtractorsFactory {
 
@@ -106,6 +107,7 @@ internal class DolbyVisionExtractorsFactory(
                     stripHdr10PlusSei = stripHdr10PlusSei,
                     injectHdr10Sei = injectHdr10Sei,
                     zeroDoviLevel5 = zeroDoviLevel5,
+                    smartCmv4Upgrade = smartCmv4Upgrade,
                 )
             ).also {
                 it.setCuesOutOfReach(cuesOutOfReach)
@@ -118,9 +120,9 @@ internal class DolbyVisionExtractorsFactory(
             // outputs DV, whose own decoder path signals HDR).
             return if (stripDvRpu && !config.active) HdrColorSignalingExtractor(mkv) else mkv
         }
-        if (!config.active && !config.observeProfile7 && !stripDvRpu && !stripHdr10PlusSei && !zeroDoviLevel5) return extractor
+        if (!config.active && !config.observeProfile7 && !stripDvRpu && !stripHdr10PlusSei && !zeroDoviLevel5 && !smartCmv4Upgrade) return extractor
         val nalFormat = nalFormatFor(extractor) ?: return extractor
-        return DolbyVisionExtractor(extractor, config, nalFormat, stripDvRpu, stripHdr10PlusSei, zeroDoviLevel5)
+        return DolbyVisionExtractor(extractor, config, nalFormat, stripDvRpu, stripHdr10PlusSei, zeroDoviLevel5, smartCmv4Upgrade)
     }
 
     private fun nalFormatFor(extractor: Extractor): NalFormat? {
@@ -484,13 +486,14 @@ private class DolbyVisionExtractor(
     private val nalFormat: NalFormat,
     private val stripDvRpu: Boolean = false,
     private val stripHdr10PlusSei: Boolean = false,
-    private val zeroDoviLevel5: Boolean = false
+    private val zeroDoviLevel5: Boolean = false,
+    private val smartCmv4Upgrade: Boolean = false
 ) : Extractor {
 
     override fun init(output: ExtractorOutput) {
         delegate.init(
             DolbyVisionExtractorOutput(
-                output, config, nalFormat, stripDvRpu, stripHdr10PlusSei, zeroDoviLevel5
+                output, config, nalFormat, stripDvRpu, stripHdr10PlusSei, zeroDoviLevel5, smartCmv4Upgrade
             )
         )
     }
@@ -517,7 +520,8 @@ private class DolbyVisionExtractorOutput(
     private val nalFormat: NalFormat,
     private val stripDvRpu: Boolean = false,
     private val stripHdr10PlusSei: Boolean = false,
-    private val zeroDoviLevel5: Boolean = false
+    private val zeroDoviLevel5: Boolean = false,
+    private val smartCmv4Upgrade: Boolean = false
 ) : ExtractorOutput {
 
     override fun track(id: Int, type: Int): TrackOutput {
@@ -529,7 +533,8 @@ private class DolbyVisionExtractorOutput(
                 nalFormat = nalFormat,
                 stripDvRpu = stripDvRpu,
                 stripHdr10PlusSei = stripHdr10PlusSei,
-                zeroDoviLevel5 = zeroDoviLevel5
+                zeroDoviLevel5 = zeroDoviLevel5,
+                smartCmv4Upgrade = smartCmv4Upgrade
             )
         } else {
             track
@@ -548,7 +553,8 @@ private class NativeOptimizedVideoTrackOutput(
     private val nalFormat: NalFormat,
     private val stripDvRpu: Boolean = false,
     private val stripHdr10PlusSei: Boolean = false,
-    private val zeroDoviLevel5: Boolean = false
+    private val zeroDoviLevel5: Boolean = false,
+    private val smartCmv4Upgrade: Boolean = false
 ) : TrackOutput {
 
     private var pendingBuf = ByteArray(0)
@@ -562,6 +568,7 @@ private class NativeOptimizedVideoTrackOutput(
     private var converting = false
     private var rewriteSamples = false
     private var shouldZeroL5 = false
+    private var shouldUpgradeCmv40 = false
     private var shouldProcess = false
     private var observeOnly = false
     private var stripRpus = false
@@ -653,8 +660,9 @@ private class NativeOptimizedVideoTrackOutput(
         val shouldStripDovi = stripRpus && strippedCodecs != null && strippedCodecs != format.codecs
         // Unconverted Profile 7 (the AM9's native FEL path) keeps its RPUs untouched until zeroing is tried on it.
         shouldZeroL5 = zeroDoviLevel5 && isHevcDv && !shouldStripDovi && !(profile == 7 && !converting)
+        shouldUpgradeCmv40 = smartCmv4Upgrade && isHevcDv && !shouldStripDovi && !(profile == 7 && !converting)
 
-        val rewrites = rewriteSamples || shouldStripDovi || stripHdr10PlusSei || shouldZeroL5
+        val rewrites = rewriteSamples || shouldStripDovi || stripHdr10PlusSei || shouldZeroL5 || shouldUpgradeCmv40
         observeOnly = !rewrites && config.observeProfile7 && profile == 7 && isHevcDv
         shouldProcess = carriesHevc(format) && (rewrites || observeOnly)
         codecs = outFormat.codecs
@@ -810,6 +818,7 @@ private class NativeOptimizedVideoTrackOutput(
             stripDoviRpu = stripRpus,
             stripHdr10Plus = stripHdr10PlusSei,
             zeroDoviLevel5 = shouldZeroL5,
+            smartCmv4Upgrade = shouldUpgradeCmv40,
             rpuCounts = rpuCounts,
             output = sampleOut
         )

@@ -24,13 +24,14 @@ internal fun PlaybackFixesFold(
     settings: PlayerSettings,
     releaseDecoderOnBackground: Boolean,
     zeroDoviLevel5: Boolean,
+    smartDoviCmv4Upgrade: Boolean = false,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
     val enabled = settings.playerPreference != PlayerPreference.EXTERNAL
     val usesExternalPlayer = !enabled
     val isExoEngine = settings.usesExoPlayerEngine
-    val changes = playbackFixesChanged(settings, releaseDecoderOnBackground, zeroDoviLevel5)
+    val changes = playbackFixesChanged(settings, releaseDecoderOnBackground, zeroDoviLevel5, smartDoviCmv4Upgrade)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val seekThumbMode by remember(context) { SeekThumbnailPreferences.modeFlow(context) }.collectAsState(initial = null)
@@ -140,6 +141,13 @@ internal fun PlaybackFixesFold(
                 subtitle = stringResource(R.string.audio_zero_dovi_l5_sub),
                 checked = zeroDoviLevel5,
                 onToggle = { onUpdate { setZeroDoviLevel5(!zeroDoviLevel5) } },
+                enabled = enabled
+            )
+            SettingsToggleRow(
+                title = stringResource(R.string.audio_smart_dovi_cmv4_title),
+                subtitle = stringResource(R.string.audio_smart_dovi_cmv4_sub),
+                checked = smartDoviCmv4Upgrade,
+                onToggle = { onUpdate { setSmartDoviCmv4Upgrade(!smartDoviCmv4Upgrade) } },
                 enabled = enabled
             )
             SettingsToggleRow(

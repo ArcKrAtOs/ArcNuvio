@@ -463,6 +463,35 @@ object DoviBridge {
         return written.coerceAtLeast(0)
     }
 
+    /**
+     * Applies Dolby Vision Level 5 zeroing and/or safe default CMv4.0 upgrade in a single native pass
+     * into [rpuOutBuffer] without changing the DV profile or per-frame conversion counters.
+     *
+     * Returns the number of bytes written (> 0) when modified, or 0 when untouched or libdovi is unavailable.
+     */
+    fun upgradeDoviCmv40NonAllocating(
+        sample: ByteArray,
+        offset: Int,
+        len: Int,
+        zeroLevel5: Boolean,
+        smartCmv4Upgrade: Boolean
+    ): Int {
+        if (!isAvailable() || len <= 0 || (!zeroLevel5 && !smartCmv4Upgrade)) return 0
+        var written = runCatching {
+            nativeUpgradeDoviCmv40NonAllocating(sample, offset, len, rpuOutBuffer, zeroLevel5, smartCmv4Upgrade)
+        }.onFailure { Log.w(TAG, "CMv4.0/L5 upgrade failed: ${it.message}") }
+            .getOrDefault(0)
+        if (written < 0) {
+            val required = -written
+            rpuOutBuffer = ByteArray(maxOf(required, rpuOutBuffer.size * 2))
+            written = runCatching {
+                nativeUpgradeDoviCmv40NonAllocating(sample, offset, len, rpuOutBuffer, zeroLevel5, smartCmv4Upgrade)
+            }.onFailure { Log.w(TAG, "CMv4.0/L5 upgrade retry failed: ${it.message}") }
+                .getOrDefault(0)
+        }
+        return written.coerceAtLeast(0)
+    }
+
     /** RPU conversions attempted and succeeded in one [processVideoSampleNonAllocating] call; owned by the caller. */
     class SampleRpuCounts {
         @JvmField var attempted = 0
@@ -493,6 +522,7 @@ object DoviBridge {
         stripDoviRpu: Boolean,
         stripHdr10Plus: Boolean,
         zeroDoviLevel5: Boolean = false,
+        smartCmv4Upgrade: Boolean = false,
         rpuCounts: SampleRpuCounts? = null,
         output: SampleOutBuffer? = null
     ): Int {
@@ -513,7 +543,8 @@ object DoviBridge {
                 doviProfile = doviProfile,
                 stripDoviRpu = stripDoviRpu,
                 stripHdr10Plus = stripHdr10Plus,
-                zeroDoviLevel5 = zeroDoviLevel5
+                zeroDoviLevel5 = zeroDoviLevel5,
+                smartCmv4Upgrade = smartCmv4Upgrade
             )
         }.onFailure { Log.w(TAG, "nativeProcessVideoSample failed: ${it.message}") }
             .getOrDefault(0L)
@@ -535,7 +566,8 @@ object DoviBridge {
                     doviProfile = doviProfile,
                     stripDoviRpu = stripDoviRpu,
                     stripHdr10Plus = stripHdr10Plus,
-                    zeroDoviLevel5 = zeroDoviLevel5
+                    zeroDoviLevel5 = zeroDoviLevel5,
+                    smartCmv4Upgrade = smartCmv4Upgrade
                 )
             }.onFailure { Log.w(TAG, "nativeProcessVideoSample retry failed: ${it.message}") }
                 .getOrDefault(0L)
@@ -625,6 +657,16 @@ object DoviBridge {
     ): Int
 
     @JvmStatic
+    private external fun nativeUpgradeDoviCmv40NonAllocating(
+        sample: ByteArray,
+        offset: Int,
+        len: Int,
+        outBuffer: ByteArray,
+        zeroLevel5: Boolean,
+        smartCmv4Upgrade: Boolean
+    ): Int
+
+    @JvmStatic
     private external fun nativeProcessVideoSample(
         sample: ByteArray,
         sampleLen: Int,
@@ -636,7 +678,8 @@ object DoviBridge {
         doviProfile: Int,
         stripDoviRpu: Boolean,
         stripHdr10Plus: Boolean,
-        zeroDoviLevel5: Boolean
+        zeroDoviLevel5: Boolean,
+        smartCmv4Upgrade: Boolean
     ): Long
 }
 
