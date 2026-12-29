@@ -1755,6 +1755,9 @@ internal fun PlayerRuntimeController.initializePlayer(
             }
             val smartCmv4Upgrade = deviceLocalPlayerPreferences.smartDoviCmv4Upgrade.first() && DoviBridge.isAvailable()
             this@initializePlayer.activeSmartCmv4Upgrade = smartCmv4Upgrade
+            if (DoviBridge.isAvailable()) {
+                DoviBridge.resetCmv40Stats()
+            }
             if (smartCmv4Upgrade) {
                 Log.i(PlayerRuntimeController.TAG, "DV_CMV4_UPGRADE: enabled — will append safe default CMv4.0 metadata on eligible CMv2.9 streams")
             }
@@ -1814,6 +1817,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     Hdr10PlusToDv81Config(
                         mode = hdr10PlusMode,
                         statsGeneration = dvStatsGeneration,
+                        smartCmv4Upgrade = smartDoviCmv4Upgrade,
                         decoderPreCheck = Hdr10PlusDv81DecoderPreCheck { probe ->
                             Hdr10PlusDv81DecoderSelection.preCheck(
                                 probeFormat = probe,

@@ -216,6 +216,7 @@ internal fun AutoSyncStatusContent(
     onVideo: Boolean = false,
     animate: Boolean = true,
     modifier: Modifier = Modifier,
+    showText: Boolean = true,
 ) {
     val visual = autoSyncStateVisual(state)
     Row(
@@ -232,6 +233,7 @@ internal fun AutoSyncStatusContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AutoSyncStatusMark(state, animate = animate)
+        if (!showText) return@Row
         Column {
             Text(
                 text = stringResource(R.string.autosync_status_title),

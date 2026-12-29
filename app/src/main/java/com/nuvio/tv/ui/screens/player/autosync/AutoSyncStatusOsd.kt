@@ -1,18 +1,10 @@
 package com.nuvio.tv.ui.screens.player.autosync
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -21,12 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /** How long a finished sync stays on the video before it fades out. */
@@ -98,11 +87,10 @@ internal fun AutoSyncStatusOsd(
     val context = LocalContext.current
     AutoSyncPreferences.ensureLoaded(context)
     val autoSyncEnabled by AutoSyncPreferences.enabled.collectAsState()
-    val osdEnabled by AutoSyncPreferences.osdEnabled.collectAsState()
-    if (!autoSyncEnabled || !osdEnabled) return
+    val displayMode by AutoSyncPreferences.osdDisplayMode.collectAsState()
+    if (!autoSyncEnabled || displayMode == AutoSyncOsdDisplayMode.OFF) return
 
     val transparency by AutoSyncPreferences.osdTransparency.collectAsState()
-    val dotOnly by AutoSyncPreferences.osdDotOnly.collectAsState()
     val status by AutoSyncSyncedSubtitle.status.collectAsState()
     val state = status?.takeIf { subtitleUrl != null && it.url == subtitleUrl }?.state
 
@@ -192,49 +180,12 @@ internal fun AutoSyncStatusOsd(
         modifier = modifier.graphicsLayer { alpha = shownAlpha },
     ) {
         val current = shownState ?: return@AnimatedVisibility
-        if (dotOnly) {
-            AutoSyncStatusDot(current, animate = !dimmed)
-        } else {
-            AutoSyncStatusContent(state = current, onVideo = true, animate = !dimmed)
-        }
-    }
-}
-
-/**
- * The state's colour as a dot on a dark disc, pulsing while the sync runs and [animate] is on.
- * Without a label, a grey "not needed" dot reads as nothing done, so it takes the synced colour:
- * the subtitle is in sync.
- */
-@Composable
-private fun AutoSyncStatusDot(state: AutoSyncState, animate: Boolean) {
-    val color = autoSyncStateVisual(
-        if (state == AutoSyncState.NOT_NEEDED) AutoSyncState.SYNCED else state,
-    ).color
-    Box(
-        modifier = Modifier
-            .size(18.dp)
-            .background(Color.Black.copy(alpha = 0.5f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (state == AutoSyncState.IN_PROGRESS && animate) {
-            val pulse = rememberInfiniteTransition(label = "autosync_osd_dot").animateFloat(
-                initialValue = 1f,
-                targetValue = 0.35f,
-                animationSpec = infiniteRepeatable(tween(durationMillis = DOT_PULSE_HALF_MS), RepeatMode.Reverse),
-                label = "autosync_osd_dot_alpha",
-            )
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .graphicsLayer { alpha = pulse.value }
-                    .background(color, CircleShape),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(color, CircleShape),
-            )
-        }
+        // Same state icon (shape, colour and spin) in both modes; icon-only just hides the text.
+        AutoSyncStatusContent(
+            state = current,
+            onVideo = true,
+            animate = !dimmed,
+            showText = displayMode == AutoSyncOsdDisplayMode.ICON_AND_TEXT,
+        )
     }
 }

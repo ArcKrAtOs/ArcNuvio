@@ -1087,10 +1087,19 @@ class PlayerViewModel @Inject constructor(
                 29 -> "CMv2.9"
                 else -> null
             }
-        val cmLabel = if (rawCm == "CMv2.9" && controller.activeSmartCmv4Upgrade) {
-            "CMv2.9 → CMv4.0"
+        // HDR10+ promoted to DV 8.1 has no source RPU, so rawCm is null; the
+        // generated RPU is CMv2.9 pre-bridge. Show the post-bridge state, and
+        // only claim the arrow when frames were actually upgraded.
+        val sourceCm = rawCm ?: if (base?.contains("HDR10+", ignoreCase = true) == true) "CMv2.9" else null
+        val cmLabel = if (sourceCm == "CMv2.9" && controller.activeSmartCmv4Upgrade) {
+            val stats = com.nuvio.tv.core.player.DoviBridge.getCmv40Stats()
+            when {
+                stats.upgradedFrames > 0L -> "CMv2.9 → CMv4.0"
+                stats.skippedL2TrimFrames > 0L -> "CMv2.9 (L2 trims kept)"
+                else -> sourceCm
+            }
         } else {
-            rawCm
+            sourceCm
         }
         val dvParts = buildList {
             diag.dvSourceProfile?.takeIf { it.isNotBlank() }?.let { add("P$it") }

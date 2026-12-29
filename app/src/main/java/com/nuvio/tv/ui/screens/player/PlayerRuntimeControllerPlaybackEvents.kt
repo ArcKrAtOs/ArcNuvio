@@ -3387,7 +3387,10 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         com.nuvio.tv.ui.screens.player.Hdr10PlusDv81Playback.streamInfoLabel(
             // Per active format: in a multi-video MKV only the promoted track is DV 8.1.
             promoted = com.nuvio.tv.ui.screens.player.Hdr10PlusDv81DecoderSelection.isPromoted(activeVideoFormat),
-            activeVideoMimeType = effectiveMime
+            activeVideoMimeType = effectiveMime,
+            // Post-bridge state: the generated RPU was actually upgraded.
+            cmv40Upgraded = activeSmartCmv4Upgrade &&
+                com.nuvio.tv.core.player.DoviBridge.getCmv40Stats().upgradedFrames > 0L
         ) ?: com.nuvio.tv.core.player.DolbyVisionMetadataFormatter.formatStreamInfoLabel(
             rpuMetadata = inspectedRpu,
             sourceProfile = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSourceProfile(),
@@ -3401,7 +3404,21 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
                 com.nuvio.tv.core.player.DolbyVisionConversionStats.wasFelFallbackApplied(),
             conversionMode = com.nuvio.tv.core.player.DolbyVisionConversionStats.getLastSelectedConversionMode(),
             activeVideoDecoderName = playbackAnalyticsDiagnostics.hudSample().videoDecoderName,
-            playingHdr10PlusFallback = com.nuvio.tv.core.player.DolbyVisionConversionStats.wasFelFallbackHdr10Plus()
+            playingHdr10PlusFallback = com.nuvio.tv.core.player.DolbyVisionConversionStats.wasFelFallbackHdr10Plus(),
+            // Post-bridge CM state for native streams processed by Smart CMv4.0 Upgrade.
+            postBridgeCmLabel = if (
+                activeSmartCmv4Upgrade &&
+                inspectedRpu?.cmVersion?.label == "CMv2.9"
+            ) {
+                val stats = com.nuvio.tv.core.player.DoviBridge.getCmv40Stats()
+                when {
+                    stats.upgradedFrames > 0L -> "CMv2.9 → CMv4.0"
+                    stats.skippedL2TrimFrames > 0L -> "CMv2.9 (L2 trims kept)"
+                    else -> null
+                }
+            } else {
+                null
+            }
         )
     } else {
         null
