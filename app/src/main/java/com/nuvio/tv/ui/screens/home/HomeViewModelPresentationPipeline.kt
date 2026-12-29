@@ -90,6 +90,7 @@ private data class LayoutUiPrefs(
     val modernHeroFullScreenBackdropEnabled: Boolean,
     val modernHeroFramedFullScreenBackdropEnabled: Boolean = false,
     val homeBackgroundMode: com.nuvio.tv.domain.model.BackgroundMode = com.nuvio.tv.domain.model.BackgroundMode.NORMAL,
+    val homeClockEnabled: Boolean = true,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility,
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,
     val focusedBackdropExpandEnabled: Boolean,
@@ -234,13 +235,15 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             baseLayoutUiPrefsFlow,
             modernLayoutPrefsFlow,
             layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled,
-            layoutPreferenceDataStore.homeBackgroundMode
-        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, homeBackgroundMode ->
+            layoutPreferenceDataStore.homeBackgroundMode,
+            layoutPreferenceDataStore.homeClockEnabled
+        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, homeBackgroundMode, homeClockEnabled ->
             basePrefs.copy(
                 modernLandscapePostersEnabled = modernPrefs.landscapePosters,
                 modernHeroFullScreenBackdropEnabled = modernPrefs.fullScreenBackdrop,
                 modernHeroFramedFullScreenBackdropEnabled = modernPrefs.framedFullScreenBackdrop,
                 homeBackgroundMode = homeBackgroundMode,
+                homeClockEnabled = homeClockEnabled,
                 homeImdbRatingsVisibility = modernPrefs.homeImdbRatingsVisibility,
                 alwaysShowLandscapeClearlogo = modernPrefs.alwaysShowLandscapeClearlogo,
                 addonLandscapeBackdropLogo = modernPrefs.addonLandscapeBackdropLogo,
@@ -302,6 +305,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         modernHeroFullScreenBackdropEnabled = prefs.modernHeroFullScreenBackdropEnabled,
                         modernHeroFramedFullScreenBackdropEnabled = prefs.modernHeroFramedFullScreenBackdropEnabled,
                         homeBackgroundMode = prefs.homeBackgroundMode,
+                        homeClockEnabled = prefs.homeClockEnabled,
                         homeImdbRatingsVisibility = prefs.homeImdbRatingsVisibility,
                         detailImdbRatingsVisibility = prefs.detailImdbRatingsVisibility,
                         focusedPosterBackdropExpandEnabled = prefs.focusedBackdropExpandEnabled,

@@ -1236,12 +1236,12 @@ class PlayerViewModel @Inject constructor(
         controller.pauseForLifecycle()
     }
 
-    fun releaseForBackground(atPause: Boolean = false) {
+    fun releaseForBackground(atPause: Boolean = false, userLeaving: Boolean = false) {
         if (controller.exitState.pending) {
             com.nuvio.tv.core.player.PlayerExitSlot.shared.runNow(com.nuvio.tv.core.player.PlayerExitSlot.BY_BACKGROUND)
             return
         }
-        controller.releaseForBackground(atPause)
+        controller.releaseForBackground(atPause = atPause, userLeaving = userLeaving)
     }
 
     fun stopScrobbleForBackground() {

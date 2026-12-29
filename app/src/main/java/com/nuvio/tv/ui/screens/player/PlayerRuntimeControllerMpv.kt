@@ -485,16 +485,18 @@ internal fun PlayerRuntimeController.pauseForLifecycle() {
  * that was reclaimed while in the background. Opt-in per device: on devices that never reclaim
  * the decoder it only turns a screensaver or a quick app switch into a full player rebuild.
  */
-internal fun PlayerRuntimeController.releaseForBackground(atPause: Boolean = false) {
+internal fun PlayerRuntimeController.releaseForBackground(atPause: Boolean = false, userLeaving: Boolean = false) {
     if (isUsingMpvEngine() || pendingBackgroundCrashRecovery) return
     val player = _exoPlayer ?: return
     if (currentStreamUrl.isEmpty()) return
     val heldBytes = (_loadControl?.allocator as? androidx.media3.exoplayer.upstream.DefaultAllocator)
         ?.memoryFootprint?.toLong() ?: 0L
-    // At the pause only a large buffer goes: the app being started in front needs that memory before Arc stops.
-    if (!releasesOnLeavingApp(releaseDecoderOnBackground && !atPause, heldBytes)) return
+    // At pause, release immediately if the user is leaving the app with releaseDecoderOnBackground enabled,
+    // or if a large buffer must be freed before the next foreground app starts.
+    val settingOn = releaseDecoderOnBackground && (!atPause || userLeaving)
+    if (!releasesOnLeavingApp(settingOn, heldBytes)) return
     Log.i(PlayerRuntimeController.TAG, "BUFFER_MEMORY: player released on leaving the app heldMb=${heldBytes / (1024 * 1024)} " +
-        "setting=$releaseDecoderOnBackground at=${if (atPause) "pause" else "stop"}")
+        "setting=$releaseDecoderOnBackground at=${if (atPause) "pause" else "stop"} userLeaving=$userLeaving")
     backgroundCrashSavedPositionMs = if (_uiState.value.isLive) 0L else player.currentPosition.coerceAtLeast(0L)
     // Pausing while buffering fires no isPlaying change, so neither the pause save nor the pause
     // scrobble ran; do both while the player still reports a position.

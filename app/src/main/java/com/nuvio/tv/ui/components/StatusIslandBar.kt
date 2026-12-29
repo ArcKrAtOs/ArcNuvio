@@ -62,6 +62,7 @@ private val IslandDivider = Color.White.copy(alpha = 0.16f)
 fun StatusIslandBar(
     continueWatchingItems: List<ContinueWatchingItem>,
     onResume: (ContinueWatchingItem) -> Unit,
+    showClock: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -70,7 +71,8 @@ fun StatusIslandBar(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var isFocused by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(showClock) {
+        if (!showClock) return@LaunchedEffect
         while (true) {
             val current = System.currentTimeMillis()
             nowMs = current
@@ -91,10 +93,6 @@ fun StatusIslandBar(
         StatusIsland.clearResumeIf(card.contentId)
     }
 
-    val timeText = remember(context, nowMs / 60_000L) {
-        DateFormat.getTimeFormat(context).format(Date(nowMs))
-    }
-
     val matchingItem = remember(resumeCard, continueWatchingItems) {
         val targetId = resumeCard?.contentId ?: return@remember null
         continueWatchingItems.firstOrNull { item ->
@@ -107,6 +105,19 @@ fun StatusIslandBar(
 
     val activeCard = resumeCard?.takeIf {
         matchingItem != null && (nowMs - it.setAtMs) < StatusIsland.RESUME_CARD_TTL_MS
+    }
+    val hasResume = activeCard != null && matchingItem != null
+
+    if (!showClock && !hasResume) {
+        return
+    }
+
+    val timeText = if (showClock) {
+        remember(context, nowMs / 60_000L) {
+            DateFormat.getTimeFormat(context).format(Date(nowMs))
+        }
+    } else {
+        null
     }
 
     val pillShape = RoundedCornerShape(50)
@@ -124,23 +135,27 @@ fun StatusIslandBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = timeText,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.2.sp
-            ),
-            color = Color.White.copy(alpha = 0.90f),
-            maxLines = 1
-        )
+        if (showClock && timeText != null) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp
+                ),
+                color = Color.White.copy(alpha = 0.90f),
+                maxLines = 1
+            )
+        }
 
         if (activeCard != null && matchingItem != null) {
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(IslandDivider)
-            )
+            if (showClock) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(IslandDivider)
+                )
+            }
 
             val posterUrl = activeCard.poster ?: when (matchingItem) {
                 is ContinueWatchingItem.InProgress -> matchingItem.progress.poster ?: matchingItem.progress.backdrop

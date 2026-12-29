@@ -162,6 +162,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val modernHeroFullScreenBackdropKey = booleanPreferencesKey("modern_hero_full_screen_backdrop")
     private val modernHeroFramedFullScreenBackdropKey = booleanPreferencesKey("modern_hero_framed_full_screen_backdrop")
     private val homeBackgroundModeKey = stringPreferencesKey("home_background_mode")
+    private val homeClockEnabledKey = booleanPreferencesKey("home_clock_enabled")
     private val detailBackgroundModeKey = stringPreferencesKey("detail_background_mode")
     private val hideUnreleasedContentKey = booleanPreferencesKey("hide_unreleased_content")
     private val watchedTitlesModeKey = stringPreferencesKey("watched_titles_mode")
@@ -307,6 +308,10 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val homeBackgroundMode: Flow<BackgroundMode> = backgroundModeFlow(homeBackgroundModeKey)
+
+    val homeClockEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[homeClockEnabledKey] ?: true
+    }
 
     val detailBackgroundMode: Flow<BackgroundMode> = backgroundModeFlow(detailBackgroundModeKey)
 
@@ -747,6 +752,12 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setHomeBackgroundMode(mode: BackgroundMode) {
         store().edit { prefs ->
             prefs[homeBackgroundModeKey] = mode.name
+        }
+    }
+
+    suspend fun setHomeClockEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[homeClockEnabledKey] = enabled
         }
     }
 

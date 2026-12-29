@@ -848,14 +848,18 @@ fun PlayerScreen(
     }
 
     // Handle lifecycle events
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context, viewModel) {
+        val hostActivity = context as? androidx.activity.ComponentActivity
+        // ON_STOP can arrive after the next app has already requested its decoder.
+        var userLeaving = false
+        val leaveHint = Runnable { userLeaving = true }
+        hostActivity?.addOnUserLeaveHintListener(leaveHint)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     SeekThumbnails.hostResumed = false
                     NextEpisodeThumbs.cancel()
                     viewModel.pauseForLifecycle()
-                    val hostActivity = context as? androidx.activity.ComponentActivity
                     if (
                         hostActivity != null &&
                         isAppBackgroundPause(
@@ -864,14 +868,14 @@ fun PlayerScreen(
                             hostState = hostActivity.lifecycle.currentState
                         )
                     ) {
-                        viewModel.releaseForBackground(atPause = true)
+                        viewModel.releaseForBackground(atPause = true, userLeaving = userLeaving)
                     }
+                    userLeaving = false
                 }
                 Lifecycle.Event.ON_STOP -> {
                     // This back stack entry also stops when the player is navigated away from or
                     // exited, where the normal release has to run; only act when the app itself
                     // left the foreground.
-                    val hostActivity = context as? androidx.activity.ComponentActivity
                     if (
                         hostActivity != null &&
                         isAppBackgroundStop(
@@ -883,8 +887,10 @@ fun PlayerScreen(
                         viewModel.stopScrobbleForBackground()
                         viewModel.releaseForBackground()
                     }
+                    userLeaving = false
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    userLeaving = false
                     SeekThumbnails.hostResumed = true
                     NextEpisodeThumbs.resume()
                     // Re-create the MediaSession so media controls work in foreground.
@@ -896,6 +902,7 @@ fun PlayerScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            hostActivity?.removeOnUserLeaveHintListener(leaveHint)
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
