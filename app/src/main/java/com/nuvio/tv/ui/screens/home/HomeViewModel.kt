@@ -524,6 +524,7 @@ class HomeViewModel @Inject constructor(
     @Volatile internal var cwMetaStoreProfileId: Int? = null
     internal var cwMetaStoreSaveJob: Job? = null
     internal val cwEpisodeLists = MutableStateFlow<Map<String, Set<Pair<Int, Int>>>>(emptyMap())
+    internal val cwRuntimeMinutes = MutableStateFlow<Map<String, Int>>(emptyMap())
     /** Ultra-light cache for badge evaluation: contentId → set of aired (season, episode) pairs. */
     internal val cwBadgeEpisodeCache: MutableMap<String, Set<Pair<Int, Int>>?> = createLruMap(MAX_CW_CACHE_SIZE)
     /** Per-series check-again time (epochMs): next known release, else a fallback interval. */
@@ -746,6 +747,7 @@ class HomeViewModel @Inject constructor(
                     cwMetaCache.clear()
                     clearHeroSeriesFacts()
                     cwEpisodeLists.value = emptyMap()
+                    cwRuntimeMinutes.value = emptyMap()
                     cwMetaNegativeCacheTimestamps.clear()
                     cwMetaRefreshAtMs.clear()
                     cwMetaStaleKeys.clear()
@@ -842,6 +844,7 @@ class HomeViewModel @Inject constructor(
         cwMetaCache.clear()
         clearHeroSeriesFacts()
         cwEpisodeLists.value = emptyMap()
+        cwRuntimeMinutes.value = emptyMap()
         cwMetaNegativeCacheTimestamps.clear()
         cwMetaRefreshAtMs.clear()
         cwMetaStaleKeys.clear()
@@ -1118,6 +1121,7 @@ class HomeViewModel @Inject constructor(
                     if (previousSource != null && previousSource != source && !profileChanged) {
                         // Genuine in-profile source change — clear CW caches to prevent mixing.
                         cwMetaCache.clear()
+                        cwRuntimeMinutes.value = emptyMap()
                         cwMetaRefreshAtMs.clear()
                         cwMetaStaleKeys.clear()
                         cwMetaKeepUntilMs.clear()

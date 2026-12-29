@@ -331,6 +331,7 @@ private data class ContinueWatchingPosterInput(
     val upcomingItems: List<ContinueWatchingItem>,
     val episodesLeft: Boolean = false,
     val episodeLists: Map<String, Set<Pair<Int, Int>>> = emptyMap(),
+    val runtimeMinutes: Map<String, Int> = emptyMap(),
 )
 
 private data class ContinueWatchingPosterOverlay(
@@ -360,6 +361,9 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
             .combine(cwEpisodeLists) { input, lists ->
                 if (input.episodesLeft) input.copy(episodeLists = lists) else input
             }
+            .combine(cwRuntimeMinutes) { input, runtimes ->
+                input.copy(runtimeMinutes = runtimes)
+            }
             .distinctUntilChanged()
             .map { input ->
                 if (!input.enabled) {
@@ -370,10 +374,14 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                         CustomPosterScreen.CONTINUE_WATCHING,
                         input.screens,
                     )
-                    val main = input.continueWatchingItems.withCustomPosterUrls(pattern)
+                    val main = input.continueWatchingItems
+                        .withCustomPosterUrls(pattern)
+                        .withRuntimeMinutes(input.runtimeMinutes)
                     ContinueWatchingPosterOverlay(
                         continueWatchingItems = if (input.episodesLeft) main.withEpisodesLeft(input.episodeLists) else main,
-                        upcomingItems = input.upcomingItems.withCustomPosterUrls(pattern),
+                        upcomingItems = input.upcomingItems
+                            .withCustomPosterUrls(pattern)
+                            .withRuntimeMinutes(input.runtimeMinutes),
                     )
                 }
             }

@@ -390,7 +390,8 @@ internal fun buildContinueWatchingItem(
                 resumeLabel = context.getString(R.string.cw_resume),
                 percentWatchedLabel = context.getString(R.string.cw_percent_watched),
                 hoursMinLeftLabel = context.getString(R.string.cw_hours_min_left),
-                minLeftLabel = context.getString(R.string.cw_min_left)
+                minLeftLabel = context.getString(R.string.cw_min_left),
+                fallbackDurationMs = item.runtimeMinutes?.takeIf { it > 0 }?.let { it * 60_000L } ?: 0L
             )
         }
         is ContinueWatchingItem.NextUp -> {

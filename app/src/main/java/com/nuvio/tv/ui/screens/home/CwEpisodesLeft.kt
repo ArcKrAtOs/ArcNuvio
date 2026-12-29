@@ -100,6 +100,37 @@ internal fun List<ContinueWatchingItem>.withEpisodesLeft(
     }
 }
 
+internal fun parseRuntimeMinutes(raw: String?): Int? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    Regex("""(\d+)\s*h(?:\s*(\d+)\s*m)?""", RegexOption.IGNORE_CASE).find(text)?.let { match ->
+        val hours = match.groupValues[1].toIntOrNull() ?: return@let
+        val mins = match.groupValues[2].toIntOrNull() ?: 0
+        val total = hours * 60 + mins
+        return total.takeIf { it > 0 }
+    }
+    Regex("""\d+""").find(text)?.value?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+    return null
+}
+
+internal fun List<ContinueWatchingItem>.withRuntimeMinutes(
+    runtimes: Map<String, Int>
+): List<ContinueWatchingItem> {
+    if (runtimes.isEmpty()) return this
+    return map { item ->
+        if (item is ContinueWatchingItem.InProgress) {
+            val minutes = runtimes[item.progress.contentId]
+            if (minutes == item.runtimeMinutes) item else item.copy(runtimeMinutes = minutes)
+        } else {
+            item
+        }
+    }
+}
+
+private fun HomeViewModel.knownRuntimeMinutes(type: String, id: String): Int? =
+    parseRuntimeMinutes(synchronized(cwMetaCache) { cwSummaryFor(type, id) }?.runtime)
+        ?: cwMetaTypeCandidates(type).firstNotNullOfOrNull { metaRepository.getCachedMeta(it, id)?.runtime }
+            ?.let(::parseRuntimeMinutes)
+
 private fun HomeViewModel.knownEpisodeKeys(type: String, id: String): Set<Pair<Int, Int>>? =
     synchronized(cwMetaCache) { cwSummaryFor(type, id) }?.episodeKeys()
         ?: cwMetaTypeCandidates(type).firstNotNullOfOrNull { metaRepository.getCachedMeta(it, id) }?.episodeKeys()
@@ -123,7 +154,7 @@ private fun ContinueWatchingItem.lookupProgress(): WatchProgress = when (this) {
     )
 }
 
-/** Fills [HomeViewModel.cwEpisodeLists] for the shows on the row, asking for details only when no cache has them. */
+/** Fills [HomeViewModel.cwEpisodeLists] and [HomeViewModel.cwRuntimeMinutes] for the shows/movies on the row. */
 internal fun HomeViewModel.observeCwEpisodeListsPipeline() {
     viewModelScope.launch {
         uiState
@@ -132,6 +163,31 @@ internal fun HomeViewModel.observeCwEpisodeListsPipeline() {
             .combine(layoutPreferenceDataStore.cwEpisodesLeftEnabled) { items, enabled -> items to enabled }
             .distinctUntilChanged()
             .collectLatest { (items, enabled) ->
+                val needRuntime = items.filterIsInstance<ContinueWatchingItem.InProgress>()
+                    .filter { it.progress.duration <= 0L }
+                    .distinctBy { it.progress.contentId }
+                if (needRuntime.isNotEmpty()) {
+                    val cachedRuntimes = withContext(Dispatchers.Default) {
+                        val current = cwRuntimeMinutes.value
+                        val next = LinkedHashMap<String, Int>()
+                        needRuntime.forEach { item ->
+                            val id = item.progress.contentId
+                            val mins = knownRuntimeMinutes(item.progress.contentType, id) ?: current[id]
+                            if (mins != null) next[id] = mins
+                        }
+                        if (next == current) current else next
+                    }
+                    cwRuntimeMinutes.value = cachedRuntimes
+                    needRuntime.filter { it.progress.contentId !in cwRuntimeMinutes.value }.forEach { item ->
+                        val mins = withContext(Dispatchers.IO) {
+                            parseRuntimeMinutes(resolveCwMeta(item.progress)?.runtime)
+                        } ?: return@forEach
+                        cwRuntimeMinutes.update { it + (item.progress.contentId to mins) }
+                    }
+                } else if (cwRuntimeMinutes.value.isNotEmpty()) {
+                    cwRuntimeMinutes.value = emptyMap()
+                }
+
                 if (!enabled) return@collectLatest
                 withContext(Dispatchers.Default) {
                     cwEpisodeLists.update { current ->
