@@ -3696,6 +3696,11 @@ private fun MetaDetailsContent(
                             visiblePeopleTabsList.first()
                         }
                         val hasItemsBelow = people.networks.isNotEmpty() || people.companies.isNotEmpty() || (shouldSplitCollection && collection.isNotEmpty())
+                        val peopleDownFocusRequester = when {
+                            shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
+                            shouldShowCommentsSection && commentState.value.comments.isNotEmpty() -> commentsRowEntryFocusRequester
+                            else -> null
+                        }
                         var castSectionHeightPx by remember { mutableIntStateOf(0) }
                         val castSectionHeight = with(LocalDensity.current) { castSectionHeightPx.toDp() }
 
@@ -3708,7 +3713,7 @@ private fun MetaDetailsContent(
                                         title = if (hasVisiblePeopleTabs) "" else strTabCast,
                                         leadingCast = directorWriterMembers,
                                         upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else aboveCastFocusRequester,
-                                        downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+                                        downFocusRequester = peopleDownFocusRequester,
                                         sectionFocusRequester = castSectionFocusRequester,
                                         restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
                                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
@@ -3742,7 +3747,7 @@ private fun MetaDetailsContent(
                                         sourceLabel = moreLikeThisSourceLabel,
                                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
                                         upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else aboveCastFocusRequester,
-                                        downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+                                        downFocusRequester = peopleDownFocusRequester,
                                         sectionFocusRequester = moreLikeSectionFocusRequester,
                                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
                                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) restoreFocusToken else 0,
@@ -3776,8 +3781,7 @@ private fun MetaDetailsContent(
                                         upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else aboveCastFocusRequester,
                                         downFocusRequester = when {
                                             shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
-                                            shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
-                                            else -> null
+                                            else -> peopleDownFocusRequester
                                         },
                                         sectionFocusRequester = trailerSectionFocusRequester,
                                         restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.playbackKey else null,
@@ -3798,7 +3802,7 @@ private fun MetaDetailsContent(
                                         listState = collectionListState,
                                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
                                         upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else aboveCastFocusRequester,
-                                        downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+                                        downFocusRequester = peopleDownFocusRequester,
                                         sectionFocusRequester = collectionSectionFocusRequester,
                                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
                                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.COLLECTION) restoreFocusToken else 0,
@@ -3835,7 +3839,7 @@ private fun MetaDetailsContent(
                                         } else {
                                             aboveCastFocusRequester
                                         },
-                                        downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
+                                        downFocusRequester = peopleDownFocusRequester,
                                         firstItemFocusRequester = ratingsContentFocusRequester,
                                         ratingsGridFocusRequester = ratingsGridFocusRequester,
                                         modifier = Modifier.heightIn(min = if (!hasItemsBelow) castSectionHeight else NuvioTheme.spacing.none)
