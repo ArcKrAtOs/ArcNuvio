@@ -105,6 +105,7 @@ internal fun ModernHeroScene(
     state: () -> ModernHeroSceneState,
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
+    hasArtworkBackground: Boolean = false,
     bgColor: Color,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
@@ -130,6 +131,8 @@ internal fun ModernHeroScene(
             keepPreviousArt = state().artPending,
             featheredTrailer = state().featheredTrailer,
             fullScreenBackdrop = state().fullScreenBackdrop,
+            framedFullScreenBackdrop = isFramedFullScreen(),
+            hasArtworkBackground = hasArtworkBackground,
             trailerBottomLimit = trailerBottomLimit,
             shouldPlayHeroTrailer = { state().shouldPlayTrailer },
             heroTrailerFirstFrameRendered = { state().trailerFirstFrameRendered },
@@ -146,12 +149,13 @@ internal fun ModernHeroScene(
         )
         val isTrailerPlayingFullScreen = {
             val s = state()
-            !s.featheredTrailer && s.fullScreenBackdrop && s.shouldPlayTrailer && s.trailerFirstFrameRendered
+            !s.featheredTrailer && s.fullScreenBackdrop && !s.framedFullScreenBackdrop && s.shouldPlayTrailer && s.trailerFirstFrameRendered
         }
         ModernHeroGradientLayer(
             bgColor = bgColor,
             isFullScreen = isFullScreen,
             isFramedFullScreen = isFramedFullScreen,
+            hasArtworkBackground = hasArtworkBackground,
             isTrailerPlayingFullScreen = isTrailerPlayingFullScreen,
             modifier = Modifier.fillMaxSize()
         )
@@ -165,6 +169,8 @@ internal fun ModernHeroMediaLayer(
     keepPreviousArt: Boolean = false,
     featheredTrailer: Boolean = false,
     fullScreenBackdrop: Boolean = false,
+    framedFullScreenBackdrop: Boolean = false,
+    hasArtworkBackground: Boolean = false,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     shouldPlayHeroTrailer: () -> Boolean,
     heroTrailerFirstFrameRendered: () -> Boolean,
@@ -241,13 +247,16 @@ internal fun ModernHeroMediaLayer(
         glassFrame.longValue
         drawContent()
     } else modifier) {
+      val framedArtworkFade = framedFullScreenBackdrop && hasArtworkBackground
+      val isRtlMedia = LocalLayoutDirection.current == LayoutDirection.Rtl
       BoxWithConstraints(Modifier.fillMaxSize()) {
         if (!onVideoPlane) HeroBackdropImages(
             image = preparedImage,
             keepPrevious = keepPreviousArt,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 alpha = if (featheredTrailer) 1f else 1f - transitionProgressState.value
-            }.then(if (liveTrailerGlass) Modifier else Modifier.v2GlassSource())
+            }.then(if (framedArtworkFade) Modifier.framedArtworkMask(isRtlMedia) else Modifier)
+                .then(if (liveTrailerGlass) Modifier else Modifier.v2GlassSource())
         )
         // The flag goes out a frame after the address does: no player is built for that frame.
         val trailerUrlVal = if (shouldPlay) heroTrailerUrl() else null
@@ -279,7 +288,8 @@ internal fun ModernHeroMediaLayer(
                         drawRect(sides, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         drawRect(ends, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
-                } else Modifier.fillMaxSize()
+                } else if (framedArtworkFade && !onVideoPlane) Modifier.fillMaxSize().framedArtworkMask(isRtlMedia)
+                else Modifier.fillMaxSize()
             key(playbackKeyVal ?: trailerUrlVal) {
               // TrailerPlayer wraps AndroidView in AnimatedVisibility; position
               // this outer Box so that wrapper cannot discard BoxScope alignment.
@@ -310,7 +320,8 @@ internal fun ModernHeroMediaLayer(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 if (featheredTrailer) compositingStrategy = CompositingStrategy.Offscreen
                 else alpha = 1f - transitionProgressState.value
-            }.drawWithContent {
+            }.then(if (framedArtworkFade) Modifier.framedArtworkMask(isRtlMedia) else Modifier)
+                .drawWithContent {
                 drawContent()
                 val window = planeWindow.value
                 val progress = transitionProgressState.value
@@ -359,6 +370,59 @@ private fun androidx.compose.ui.unit.Density.trailerFeatherBrushes(
     )
 }
 
+/** Smoothly fades the left (or right in RTL) and bottom edges of framed media into the artwork background behind it. */
+private fun Modifier.framedArtworkMask(isRtl: Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val sideWidth = size.width * FRAMED_FULLSCREEN_SIDE_FADE_FRACTION
+        val sideBrush = if (isRtl) {
+            Brush.horizontalGradient(
+                0.0f to Color.White,
+                0.22f to Color.White.copy(alpha = 0.90f),
+                0.55f to Color.White.copy(alpha = 0.55f),
+                0.80f to Color.White.copy(alpha = 0.15f),
+                1.0f to Color.Transparent,
+                startX = size.width - sideWidth,
+                endX = size.width
+            )
+        } else {
+            Brush.horizontalGradient(
+                0.0f to Color.Transparent,
+                0.20f to Color.White.copy(alpha = 0.15f),
+                0.45f to Color.White.copy(alpha = 0.55f),
+                0.78f to Color.White.copy(alpha = 0.90f),
+                1.0f to Color.White,
+                startX = 0f,
+                endX = sideWidth
+            )
+        }
+        val bottomHeight = size.height * FRAMED_FULLSCREEN_BOTTOM_FADE_FRACTION
+        val bottomStartY = size.height - bottomHeight
+        val bottomBrush = Brush.verticalGradient(
+            0.0f to Color.White,
+            0.28f to Color.White.copy(alpha = 0.75f),
+            0.62f to Color.White.copy(alpha = 0.32f),
+            1.0f to Color.Transparent,
+            startY = bottomStartY,
+            endY = size.height
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(
+                brush = sideBrush,
+                topLeft = Offset(if (isRtl) size.width - sideWidth else 0f, 0f),
+                size = Size(sideWidth, size.height),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+            drawRect(
+                brush = bottomBrush,
+                topLeft = Offset(0f, bottomStartY),
+                size = Size(size.width, bottomHeight),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }
+    }
+
 private val FULL_SCREEN_HERO_SCRIM = listOf(0.0f to 1f, 0.22f to 0.90f, 0.46f to 0.80f, 0.76f to 0.42f, 1.0f to 0f)
 private val FRAMED_FULL_SCREEN_HERO_SCRIM = listOf(0.0f to 1.0f, 0.20f to 0.85f, 0.45f to 0.45f, 0.78f to 0.10f, 1.0f to 0f)
 
@@ -367,6 +431,7 @@ internal fun ModernHeroGradientLayer(
     bgColor: Color,
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
+    hasArtworkBackground: Boolean = false,
     isTrailerPlayingFullScreen: () -> Boolean = { false },
     modifier: Modifier
 ) {
@@ -386,6 +451,9 @@ internal fun ModernHeroGradientLayer(
             .drawWithCache {
                 val fullScreen = isFullScreen()
                 val framed = fullScreen && isFramedFullScreen()
+                if (framed && hasArtworkBackground) {
+                    return@drawWithCache onDrawBehind {}
+                }
                 val horizontalFadeEndX = size.width * when {
                     framed -> FRAMED_FULLSCREEN_SIDE_FADE_FRACTION
                     fullScreen -> 0.65f

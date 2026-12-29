@@ -1110,6 +1110,7 @@ fun ModernHomeContent(
             }
 
             val fullScreenBackdropUpdated by rememberUpdatedState(fullScreenBackdrop)
+            val framedFullScreenBackdropUpdated by rememberUpdatedState(framedFullScreenBackdrop)
             val shouldPlayCatalogHeroTrailerUpdated by rememberUpdatedState(shouldPlayCatalogHeroTrailerState.value)
             val shouldPlayCollectionHeroVideoUpdated by rememberUpdatedState(shouldPlayCollectionHeroVideoState.value)
             val heroTrailerFirstFrameRenderedUpdated by rememberUpdatedState(heroTrailerFirstFrameRendered)
@@ -1129,9 +1130,10 @@ fun ModernHomeContent(
             val onFirstFrameRenderedLambda = remember { { heroTrailerFirstFrameRendered = true } }
 
             // Fade content rows when ANY hero media (catalog trailer or collection
-            // hero video) is playing in fullscreen — not just catalog trailers.
+            // hero video) is playing in true fullscreen — not in framed fullscreen mode,
+            // where the trailer stays inside the top-right framed hero box.
             val trailerContentAlphaState = animateFloatAsState(
-                targetValue = if (trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW && fullScreenBackdropUpdated && (shouldPlayCatalogHeroTrailerUpdated || shouldPlayCollectionHeroVideoUpdated) && heroTrailerFirstFrameRenderedUpdated) 0f else 1f,
+                targetValue = if (trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW && fullScreenBackdropUpdated && !framedFullScreenBackdropUpdated && (shouldPlayCatalogHeroTrailerUpdated || shouldPlayCollectionHeroVideoUpdated) && heroTrailerFirstFrameRenderedUpdated) 0f else 1f,
                 animationSpec = tween(durationMillis = 480),
                 label = "trailerContentFade"
             )
@@ -1218,6 +1220,7 @@ fun ModernHomeContent(
                 artworkAccent = artworkAccent,
                 isFullScreen = isFullScreenLambda,
                 isFramedFullScreen = isFramedFullScreenLambda,
+                hasArtworkBackground = heroArtworkSpec != null,
                 trailerBottomLimit = screenHeight - rowsViewportHeight - 8.dp,
                 mediaModifier = heroMediaModifier,
                 onTrailerEnded = onTrailerEndedLambda,
@@ -1466,6 +1469,7 @@ private fun ModernHomeHero(
     artworkAccent: com.nuvio.tv.ui.v2.appearance.ArtworkAccentState?,
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
+    hasArtworkBackground: Boolean = false,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     mediaModifier: Modifier,
     onTrailerEnded: () -> Unit,
@@ -1492,6 +1496,7 @@ private fun ModernHomeHero(
         heroSceneState = heroSceneState,
         isFullScreen = isFullScreen,
         isFramedFullScreen = isFramedFullScreen,
+        hasArtworkBackground = hasArtworkBackground,
         heroMediaWidthPx = heroMediaWidthPx,
         heroMediaHeightPx = heroMediaHeightPx,
         trailerBottomLimit = trailerBottomLimit,
@@ -1533,6 +1538,7 @@ private fun ModernHeroSection(
     heroSceneState: () -> ModernHeroSceneState,
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
+    hasArtworkBackground: Boolean = false,
     heroMediaWidthPx: Int,
     heroMediaHeightPx: Int,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
@@ -1546,6 +1552,7 @@ private fun ModernHeroSection(
         state = heroSceneState,
         isFullScreen = isFullScreen,
         isFramedFullScreen = isFramedFullScreen,
+        hasArtworkBackground = hasArtworkBackground,
         bgColor = bgColor,
         trailerBottomLimit = trailerBottomLimit,
         modifier = modifier.then(if (highlighterEnabled) Modifier.recompositionHighlighter() else Modifier),
