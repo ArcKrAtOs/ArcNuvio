@@ -37,6 +37,7 @@ data class HomeUiState(
     val addonLandscapeBackdropLogo: Boolean = false,
     val heroDescriptionAutoScrollEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
+    val modernHeroFramedFullScreenBackdropEnabled: Boolean = false,
     val homeBackgroundMode: com.nuvio.tv.domain.model.BackgroundMode = com.nuvio.tv.domain.model.BackgroundMode.NORMAL,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility = HomeImdbRatingsVisibility.SHOW_ALL,
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,

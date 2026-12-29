@@ -246,6 +246,7 @@ internal data class ModernHeroSceneState(
     val trailerPlaybackKey: String?,
     val trailerMuted: Boolean,
     val fullScreenBackdrop: Boolean,
+    val framedFullScreenBackdrop: Boolean = false,
     val featheredTrailer: Boolean = false,
     val preparedImage: coil3.Image? = null,
     val preparedLogo: coil3.Image? = null,

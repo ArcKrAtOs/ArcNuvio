@@ -212,6 +212,7 @@ fun ModernHomeContent(
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
     val addonLandscapeBackdropLogo = uiState.addonLandscapeBackdropLogo
     val fullScreenBackdrop = uiState.modernHeroFullScreenBackdropEnabled
+    val framedFullScreenBackdrop = fullScreenBackdrop && uiState.modernHeroFramedFullScreenBackdropEnabled
     val artworkAccent = com.nuvio.tv.ui.v2.appearance.LocalArtworkAccent.current
     val trailerPlaybackTarget = uiState.focusedPosterBackdropTrailerPlaybackTarget
     val effectiveAutoplayEnabled =
@@ -1010,7 +1011,8 @@ fun ModernHomeContent(
                 heroMediaDataState,
                 heroMediaMutedState,
                 trailerPlaybackTarget,
-                fullScreenBackdrop
+                fullScreenBackdrop,
+                framedFullScreenBackdrop
             ) {
                 derivedStateOf {
                     val (artwork, resolvedHero, enrichmentActive) = resolvedHeroState.value
@@ -1028,6 +1030,7 @@ fun ModernHomeContent(
                         trailerPlaybackKey = heroMediaPlaybackKey,
                         trailerMuted = heroMediaMutedState.value,
                         fullScreenBackdrop = fullScreenBackdrop,
+                        framedFullScreenBackdrop = framedFullScreenBackdrop,
                         featheredTrailer = trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW
                     )
                 }
@@ -1065,14 +1068,20 @@ fun ModernHomeContent(
             }
             val contentFocusRequester = LocalContentFocusRequester.current
             val heroWindowWidthPx = LocalContext.current.resources.displayMetrics.widthPixels
-            val heroMediaWidthPx = remember(heroWindowWidthPx, fullScreenBackdrop) {
-                (if (fullScreenBackdrop) heroWindowWidthPx
-                else (heroWindowWidthPx * MODERN_HERO_MEDIA_WIDTH_FRACTION).toInt()).coerceAtLeast(1)
+            val heroMediaWidthPx = remember(heroWindowWidthPx, fullScreenBackdrop, framedFullScreenBackdrop) {
+                (when {
+                    framedFullScreenBackdrop -> (heroWindowWidthPx * FRAMED_FULLSCREEN_MEDIA_FRACTION).toInt()
+                    fullScreenBackdrop -> heroWindowWidthPx
+                    else -> (heroWindowWidthPx * MODERN_HERO_MEDIA_WIDTH_FRACTION).toInt()
+                }).coerceAtLeast(1)
             }
-            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, localDensity, fullScreenBackdrop) {
+            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, localDensity, fullScreenBackdrop, framedFullScreenBackdrop) {
                 with(localDensity) {
-                    if (fullScreenBackdrop) screenHeight.roundToPx()
-                    else heroBackdropHeight.roundToPx()
+                    when {
+                        framedFullScreenBackdrop -> (screenHeight * FRAMED_FULLSCREEN_MEDIA_FRACTION).roundToPx()
+                        fullScreenBackdrop -> screenHeight.roundToPx()
+                        else -> heroBackdropHeight.roundToPx()
+                    }
                 }.coerceAtLeast(1)
             }
 
@@ -1082,12 +1091,21 @@ fun ModernHomeContent(
             val isFullScreenLambda = remember(isFullScreenState) {
                 { isFullScreenState.value }
             }
+            val isFramedFullScreenState = remember(liveHeroSceneState) {
+                derivedStateOf { liveHeroSceneState.value.framedFullScreenBackdrop }
+            }
+            val isFramedFullScreenLambda = remember(isFramedFullScreenState) {
+                { isFramedFullScreenState.value }
+            }
 
-            val heroMediaModifier = remember(heroBackdropHeight, screenHeight, fullScreenBackdrop, isV2) {
-                if (fullScreenBackdrop) {
-                    Modifier.align(Alignment.TopStart).fillMaxWidth().height(screenHeight)
-                } else {
-                    Modifier.align(Alignment.TopEnd).offset(x = if (isV2) 0.dp else NuvioTheme.spacing.huge).fillMaxWidth(MODERN_HERO_MEDIA_WIDTH_FRACTION).height(heroBackdropHeight)
+            val heroMediaModifier = remember(heroBackdropHeight, screenHeight, fullScreenBackdrop, framedFullScreenBackdrop, isV2) {
+                when {
+                    framedFullScreenBackdrop -> Modifier
+                        .align(Alignment.TopEnd)
+                        .fillMaxWidth(FRAMED_FULLSCREEN_MEDIA_FRACTION)
+                        .height(screenHeight * FRAMED_FULLSCREEN_MEDIA_FRACTION)
+                    fullScreenBackdrop -> Modifier.align(Alignment.TopStart).fillMaxWidth().height(screenHeight)
+                    else -> Modifier.align(Alignment.TopEnd).offset(x = if (isV2) 0.dp else NuvioTheme.spacing.huge).fillMaxWidth(MODERN_HERO_MEDIA_WIDTH_FRACTION).height(heroBackdropHeight)
                 }
             }
 
@@ -1160,6 +1178,7 @@ fun ModernHomeContent(
             val heroArtworkSpec = remember(
                 uiState.homeBackgroundMode,
                 fullScreenBackdrop,
+                framedFullScreenBackdrop,
                 heroWindowWidthDp,
                 screenHeight,
                 heroBackdropHeight,
@@ -1169,6 +1188,7 @@ fun ModernHomeContent(
                 heroArtworkSpec(
                     mode = uiState.homeBackgroundMode,
                     fullScreen = fullScreenBackdrop,
+                    framed = framedFullScreenBackdrop,
                     screenWidth = heroWindowWidthDp,
                     screenHeight = screenHeight,
                     backdropHeight = heroBackdropHeight,
@@ -1197,6 +1217,7 @@ fun ModernHomeContent(
                 heroMediaHeightPx = heroMediaHeightPx,
                 artworkAccent = artworkAccent,
                 isFullScreen = isFullScreenLambda,
+                isFramedFullScreen = isFramedFullScreenLambda,
                 trailerBottomLimit = screenHeight - rowsViewportHeight - 8.dp,
                 mediaModifier = heroMediaModifier,
                 onTrailerEnded = onTrailerEndedLambda,
@@ -1444,6 +1465,7 @@ private fun ModernHomeHero(
     heroMediaHeightPx: Int,
     artworkAccent: com.nuvio.tv.ui.v2.appearance.ArtworkAccentState?,
     isFullScreen: () -> Boolean,
+    isFramedFullScreen: () -> Boolean = { false },
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     mediaModifier: Modifier,
     onTrailerEnded: () -> Unit,
@@ -1469,6 +1491,7 @@ private fun ModernHomeHero(
     ModernHeroSection(
         heroSceneState = heroSceneState,
         isFullScreen = isFullScreen,
+        isFramedFullScreen = isFramedFullScreen,
         heroMediaWidthPx = heroMediaWidthPx,
         heroMediaHeightPx = heroMediaHeightPx,
         trailerBottomLimit = trailerBottomLimit,
@@ -1509,6 +1532,7 @@ private fun ModernHomeHero(
 private fun ModernHeroSection(
     heroSceneState: () -> ModernHeroSceneState,
     isFullScreen: () -> Boolean,
+    isFramedFullScreen: () -> Boolean = { false },
     heroMediaWidthPx: Int,
     heroMediaHeightPx: Int,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
@@ -1521,6 +1545,7 @@ private fun ModernHeroSection(
     ModernHeroScene(
         state = heroSceneState,
         isFullScreen = isFullScreen,
+        isFramedFullScreen = isFramedFullScreen,
         bgColor = bgColor,
         trailerBottomLimit = trailerBottomLimit,
         modifier = modifier.then(if (highlighterEnabled) Modifier.recompositionHighlighter() else Modifier),

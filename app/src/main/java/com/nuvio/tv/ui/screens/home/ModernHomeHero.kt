@@ -104,6 +104,7 @@ private data class ModernHeroSecondaryMeta(
 internal fun ModernHeroScene(
     state: () -> ModernHeroSceneState,
     isFullScreen: () -> Boolean,
+    isFramedFullScreen: () -> Boolean = { false },
     bgColor: Color,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
@@ -150,6 +151,7 @@ internal fun ModernHeroScene(
         ModernHeroGradientLayer(
             bgColor = bgColor,
             isFullScreen = isFullScreen,
+            isFramedFullScreen = isFramedFullScreen,
             isTrailerPlayingFullScreen = isTrailerPlayingFullScreen,
             modifier = Modifier.fillMaxSize()
         )
@@ -358,11 +360,13 @@ private fun androidx.compose.ui.unit.Density.trailerFeatherBrushes(
 }
 
 private val FULL_SCREEN_HERO_SCRIM = listOf(0.0f to 1f, 0.22f to 0.90f, 0.46f to 0.80f, 0.76f to 0.42f, 1.0f to 0f)
+private val FRAMED_FULL_SCREEN_HERO_SCRIM = listOf(0.0f to 1.0f, 0.20f to 0.85f, 0.45f to 0.45f, 0.78f to 0.10f, 1.0f to 0f)
 
 @Composable
 internal fun ModernHeroGradientLayer(
     bgColor: Color,
     isFullScreen: () -> Boolean,
+    isFramedFullScreen: () -> Boolean = { false },
     isTrailerPlayingFullScreen: () -> Boolean = { false },
     modifier: Modifier
 ) {
@@ -381,9 +385,16 @@ internal fun ModernHeroGradientLayer(
             }
             .drawWithCache {
                 val fullScreen = isFullScreen()
-                val horizontalFadeEndX = size.width * if (fullScreen) 0.65f else 0.45f
-                val menuProgress = if (fullScreen) menuLayout?.let { it.expansion() } ?: 0f else 0f
-                val colorStops = if (fullScreen && menuProgress > 0f) {
+                val framed = fullScreen && isFramedFullScreen()
+                val horizontalFadeEndX = size.width * when {
+                    framed -> FRAMED_FULLSCREEN_SIDE_FADE_FRACTION
+                    fullScreen -> 0.65f
+                    else -> 0.45f
+                }
+                val menuProgress = if (fullScreen && !framed) menuLayout?.let { it.expansion() } ?: 0f else 0f
+                val colorStops = if (framed) {
+                    FRAMED_FULL_SCREEN_HERO_SCRIM.map { (f, a) -> f to bgColor.copy(alpha = a) }.toTypedArray()
+                } else if (fullScreen && menuProgress > 0f) {
                     com.nuvio.tv.ui.v2.components.openMenuScrimStops(
                         FULL_SCREEN_HERO_SCRIM, horizontalFadeEndX, menuLayout!!.expandedWidth.toPx(), menuProgress,
                         menuShade = (menuBackdrop?.shadeAlpha?.invoke() ?: 0f) * menuProgress
@@ -413,19 +424,26 @@ internal fun ModernHeroGradientLayer(
                     )
                 }
 
-                val bottomStripStartY = size.height * if (fullScreen) {
-                    if (cinematic) 0.32f else 0.64f
-                } else 0.82f
+                val bottomStripStartY = size.height * when {
+                    framed -> 1f - FRAMED_FULLSCREEN_BOTTOM_FADE_FRACTION
+                    fullScreen -> if (cinematic) 0.32f else 0.64f
+                    else -> 0.82f
+                }
                 val verticalGradient = Brush.verticalGradient(
-                    colorStops = if (fullScreen) {
-                        arrayOf(
+                    colorStops = when {
+                        framed -> arrayOf(
+                            0.0f to Color.Transparent,
+                            0.38f to bgColor.copy(alpha = 0.25f),
+                            0.72f to bgColor.copy(alpha = 0.68f),
+                            1.0f to bgColor
+                        )
+                        fullScreen -> arrayOf(
                             0.0f to Color.Transparent,
                             0.30f to bgColor.copy(alpha = 0.35f),
                             0.60f to bgColor.copy(alpha = 0.75f),
                             1.0f to bgColor
                         )
-                    } else {
-                        arrayOf(
+                        else -> arrayOf(
                             0.0f to Color.Transparent,
                             0.40f to bgColor.copy(alpha = 0.25f),
                             0.75f to bgColor.copy(alpha = 0.65f),

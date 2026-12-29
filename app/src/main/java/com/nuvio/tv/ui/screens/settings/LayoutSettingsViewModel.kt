@@ -61,6 +61,7 @@ data class LayoutSettingsUiState(
     val modernSidebarGlass: com.nuvio.tv.domain.model.SidebarGlass = com.nuvio.tv.domain.model.SidebarGlass.NONE,
     val landscapePosterScope: LandscapePosterScope = LandscapePosterScope.OFF,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
+    val modernHeroFramedFullScreenBackdropEnabled: Boolean = false,
     val homeBackgroundMode: BackgroundMode = BackgroundMode.NORMAL,
     val detailBackgroundMode: BackgroundMode = BackgroundMode.NORMAL,
     val heroSectionEnabled: Boolean = true,
@@ -140,6 +141,7 @@ sealed class LayoutSettingsEvent {
     data class SetModernSidebarGlass(val glass: com.nuvio.tv.domain.model.SidebarGlass) : LayoutSettingsEvent()
     data class SetLandscapePosterScope(val scope: LandscapePosterScope) : LayoutSettingsEvent()
     data class SetModernHeroFullScreenBackdropEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetModernHeroFramedFullScreenBackdropEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHomeBackgroundMode(val mode: BackgroundMode) : LayoutSettingsEvent()
     data class SetDetailBackgroundMode(val mode: BackgroundMode) : LayoutSettingsEvent()
     data class SetHeroSectionEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -301,6 +303,11 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.modernHeroFullScreenBackdropEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(modernHeroFullScreenBackdropEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.modernHeroFramedFullScreenBackdropEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(modernHeroFramedFullScreenBackdropEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -605,6 +612,7 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetModernSidebarGlass -> setModernSidebarGlass(event.glass)
             is LayoutSettingsEvent.SetLandscapePosterScope -> setLandscapePosterScope(event.scope)
             is LayoutSettingsEvent.SetModernHeroFullScreenBackdropEnabled -> setModernHeroFullScreenBackdropEnabled(event.enabled)
+            is LayoutSettingsEvent.SetModernHeroFramedFullScreenBackdropEnabled -> setModernHeroFramedFullScreenBackdropEnabled(event.enabled)
             is LayoutSettingsEvent.SetHomeBackgroundMode -> setHomeBackgroundMode(event.mode)
             is LayoutSettingsEvent.SetDetailBackgroundMode -> setDetailBackgroundMode(event.mode)
             is LayoutSettingsEvent.SetHeroSectionEnabled -> setHeroSectionEnabled(event.enabled)
@@ -799,6 +807,13 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.modernHeroFullScreenBackdropEnabled == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setModernHeroFullScreenBackdropEnabled(enabled)
+        }
+    }
+
+    private fun setModernHeroFramedFullScreenBackdropEnabled(enabled: Boolean) {
+        if (_uiState.value.modernHeroFramedFullScreenBackdropEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setModernHeroFramedFullScreenBackdropEnabled(enabled)
         }
     }
 

@@ -39,6 +39,9 @@ private const val SIDE_FADE_FRACTION = 0.45f
 private const val BOTTOM_FADE_FRACTION = 0.3f
 private const val FULLSCREEN_SIDE_FADE_FRACTION = 0.9f
 private const val FULLSCREEN_BOTTOM_FADE_FRACTION = 0.43f
+internal const val FRAMED_FULLSCREEN_MEDIA_FRACTION = 0.72f
+internal const val FRAMED_FULLSCREEN_SIDE_FADE_FRACTION = 0.38f
+internal const val FRAMED_FULLSCREEN_BOTTOM_FADE_FRACTION = 0.30f
 
 internal object HeroArtworkState {
     var reachesUnderSidebar by mutableStateOf(false)
@@ -71,6 +74,7 @@ private class HeroFade(val url: Any, val spec: TweenSpec<Float>?)
 internal fun heroArtworkSpec(
     mode: BackgroundMode,
     fullScreen: Boolean,
+    framed: Boolean = false,
     screenWidth: Dp,
     screenHeight: Dp,
     backdropHeight: Dp,
@@ -79,7 +83,12 @@ internal fun heroArtworkSpec(
 ): ArtworkBackgroundSpec? {
     if (mode == BackgroundMode.NORMAL) return null
     val contentWidth = screenWidth - startInset
-    val mediaWidth = if (fullScreen) contentWidth else contentWidth * MODERN_HERO_MEDIA_WIDTH_FRACTION
+    val framedFullScreen = fullScreen && framed
+    val mediaWidth = when {
+        framedFullScreen -> contentWidth * FRAMED_FULLSCREEN_MEDIA_FRACTION
+        fullScreen -> contentWidth
+        else -> contentWidth * MODERN_HERO_MEDIA_WIDTH_FRACTION
+    }
     val overhang = if (fullScreen) NuvioTheme.spacing.none else NuvioTheme.spacing.huge
     return ArtworkBackgroundSpec(
         mode = mode,
@@ -87,9 +96,21 @@ internal fun heroArtworkSpec(
         screenHeight = screenHeight.value,
         mediaLeft = if (isRtl) -overhang.value else (screenWidth + overhang - mediaWidth).value,
         mediaWidth = mediaWidth.value,
-        mediaHeight = if (fullScreen) screenHeight.value else backdropHeight.value,
-        sideFade = if (fullScreen) FULLSCREEN_SIDE_FADE_FRACTION else SIDE_FADE_FRACTION,
-        bottomFade = if (fullScreen) FULLSCREEN_BOTTOM_FADE_FRACTION else BOTTOM_FADE_FRACTION,
+        mediaHeight = when {
+            framedFullScreen -> screenHeight.value * FRAMED_FULLSCREEN_MEDIA_FRACTION
+            fullScreen -> screenHeight.value
+            else -> backdropHeight.value
+        },
+        sideFade = when {
+            framedFullScreen -> FRAMED_FULLSCREEN_SIDE_FADE_FRACTION
+            fullScreen -> FULLSCREEN_SIDE_FADE_FRACTION
+            else -> SIDE_FADE_FRACTION
+        },
+        bottomFade = when {
+            framedFullScreen -> FRAMED_FULLSCREEN_BOTTOM_FADE_FRACTION
+            fullScreen -> FULLSCREEN_BOTTOM_FADE_FRACTION
+            else -> BOTTOM_FADE_FRACTION
+        },
         isRtl = isRtl
     )
 }
