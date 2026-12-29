@@ -1754,6 +1754,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 Log.i(PlayerRuntimeController.TAG, "DV_L5_ZERO: enabled — will zero non-zero DV Level 5 offsets")
             }
             val smartCmv4Upgrade = deviceLocalPlayerPreferences.smartDoviCmv4Upgrade.first() && DoviBridge.isAvailable()
+            this@initializePlayer.activeSmartCmv4Upgrade = smartCmv4Upgrade
             if (smartCmv4Upgrade) {
                 Log.i(PlayerRuntimeController.TAG, "DV_CMV4_UPGRADE: enabled — will append safe default CMv4.0 metadata on eligible CMv2.9 streams")
             }

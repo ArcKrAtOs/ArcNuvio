@@ -54,6 +54,7 @@ fun TmdbSettingsContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -134,6 +135,35 @@ fun TmdbSettingsContent(
                         value = languageName,
                         enabled = uiState.enabled,
                         onClick = { showLanguageDialog = true }
+                    )
+                }
+
+                item(key = "tmdb_keep_english_titles_and_logos") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.tmdb_keep_english_titles_title),
+                        subtitle = stringResource(R.string.tmdb_keep_english_titles_subtitle),
+                        checked = uiState.keepEnglishTitlesAndLogos,
+                        enabled = uiState.enabled,
+                        onToggle = {
+                            viewModel.onEvent(
+                                TmdbSettingsEvent.ToggleKeepEnglishTitlesAndLogos(!uiState.keepEnglishTitlesAndLogos)
+                            )
+                        }
+                    )
+                }
+
+                item(key = "tmdb_custom_api_key") {
+                    val keyStatus = if (uiState.customApiKey.isBlank()) {
+                        stringResource(R.string.tmdb_custom_api_key_default)
+                    } else {
+                        "••••" + uiState.customApiKey.takeLast(4)
+                    }
+                    SettingsActionRow(
+                        title = stringResource(R.string.tmdb_custom_api_key_title),
+                        subtitle = stringResource(R.string.tmdb_custom_api_key_subtitle),
+                        value = keyStatus,
+                        enabled = uiState.enabled,
+                        onClick = { showApiKeyDialog = true }
                     )
                 }
 
@@ -250,6 +280,69 @@ fun TmdbSettingsContent(
             },
             onDismiss = { showLanguageDialog = false }
         )
+    }
+
+    if (showApiKeyDialog) {
+        var draftKey by remember(uiState.customApiKey) { mutableStateOf(uiState.customApiKey) }
+        com.nuvio.tv.ui.components.NuvioDialog(
+            onDismiss = { showApiKeyDialog = false },
+            title = stringResource(R.string.tmdb_custom_api_key_title),
+            subtitle = stringResource(R.string.tmdb_custom_api_key_subtitle)
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = draftKey,
+                onValueChange = { draftKey = it },
+                singleLine = true,
+                textStyle = androidx.tv.material3.MaterialTheme.typography.bodyMedium.copy(
+                    color = NuvioTheme.colors.TextPrimary
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(NuvioTheme.colors.Secondary),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp, horizontal = 12.dp)
+                    ) {
+                        if (draftKey.isEmpty()) {
+                            androidx.tv.material3.Text(
+                                text = stringResource(R.string.tmdb_custom_api_key_hint),
+                                style = androidx.tv.material3.MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextTertiary
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, androidx.compose.ui.Alignment.End)
+            ) {
+                androidx.tv.material3.Button(
+                    onClick = { showApiKeyDialog = false }
+                ) {
+                    androidx.tv.material3.Text(text = stringResource(R.string.action_cancel))
+                }
+                androidx.tv.material3.Button(
+                    onClick = {
+                        viewModel.onEvent(TmdbSettingsEvent.SetCustomApiKey(""))
+                        showApiKeyDialog = false
+                    }
+                ) {
+                    androidx.tv.material3.Text(text = "Clear")
+                }
+                androidx.tv.material3.Button(
+                    onClick = {
+                        viewModel.onEvent(TmdbSettingsEvent.SetCustomApiKey(draftKey))
+                        showApiKeyDialog = false
+                    }
+                ) {
+                    androidx.tv.material3.Text(text = stringResource(R.string.action_save))
+                }
+            }
+        }
     }
 }
 

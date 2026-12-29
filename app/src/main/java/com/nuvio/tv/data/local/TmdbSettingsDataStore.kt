@@ -36,6 +36,8 @@ class TmdbSettingsDataStore @Inject constructor(
     private val modernHomeEnabledKey = booleanPreferencesKey("tmdb_modern_home_enabled")
     private val enrichContinueWatchingKey = booleanPreferencesKey("tmdb_enrich_continue_watching")
     private val languageKey = stringPreferencesKey("tmdb_language")
+    private val keepEnglishTitlesAndLogosKey = booleanPreferencesKey("tmdb_keep_english_titles_and_logos")
+    private val customApiKeyKey = stringPreferencesKey("tmdb_custom_api_key")
     private val useArtworkKey = booleanPreferencesKey("tmdb_use_artwork")
     private val useBasicInfoKey = booleanPreferencesKey("tmdb_use_basic_info")
     private val useDetailsKey = booleanPreferencesKey("tmdb_use_details")
@@ -50,11 +52,17 @@ class TmdbSettingsDataStore @Inject constructor(
 
     val settings: StateFlow<TmdbSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
+            val keepEnglish = prefs[keepEnglishTitlesAndLogosKey] ?: false
+            val customKey = prefs[customApiKeyKey]?.trim().orEmpty()
+            com.nuvio.tv.core.tmdb.TmdbRuntimeConfig.keepEnglishTitlesAndLogos = keepEnglish
+            com.nuvio.tv.core.tmdb.TmdbRuntimeConfig.customApiKey = customKey
             TmdbSettings(
                 enabled = prefs[enabledKey] ?: false,
                 modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
                 language = prefs[languageKey] ?: "en",
+                keepEnglishTitlesAndLogos = keepEnglish,
+                customApiKey = customKey,
                 useArtwork = prefs[useArtworkKey] ?: true,
                 useBasicInfo = prefs[useBasicInfoKey] ?: true,
                 useDetails = prefs[useDetailsKey] ?: true,
@@ -84,6 +92,19 @@ class TmdbSettingsDataStore @Inject constructor(
 
     suspend fun setLanguage(language: String) {
         store().edit { it[languageKey] = language.ifBlank { "en" } }
+    }
+
+    suspend fun setKeepEnglishTitlesAndLogos(enabled: Boolean) {
+        com.nuvio.tv.core.tmdb.TmdbRuntimeConfig.keepEnglishTitlesAndLogos = enabled
+        store().edit { it[keepEnglishTitlesAndLogosKey] = enabled }
+    }
+
+    suspend fun setCustomApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        com.nuvio.tv.core.tmdb.TmdbRuntimeConfig.customApiKey = trimmed
+        store().edit {
+            if (trimmed.isBlank()) it.remove(customApiKeyKey) else it[customApiKeyKey] = trimmed
+        }
     }
 
     suspend fun setUseArtwork(enabled: Boolean) {

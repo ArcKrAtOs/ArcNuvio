@@ -1080,13 +1080,18 @@ class PlayerViewModel @Inject constructor(
     internal fun getLiveHdrRangeLabel(): String? {
         val diag = controller.lastPlaybackDiagnosticsForReport
         val base = diag.videoHdrType?.takeIf { it.isNotBlank() }
-        val cmLabel = com.nuvio.tv.core.player.DolbyVisionConversionStats
+        val rawCm = com.nuvio.tv.core.player.DolbyVisionConversionStats
             .getLastInspectedRpuMetadata()?.cmVersion?.label
             ?: when (com.nuvio.tv.core.player.DolbyVisionConversionStats.getFirstDm()?.cmVersion) {
                 40 -> "CMv4.0"
                 29 -> "CMv2.9"
                 else -> null
             }
+        val cmLabel = if (rawCm == "CMv2.9" && controller.activeSmartCmv4Upgrade) {
+            "CMv2.9 → CMv4.0"
+        } else {
+            rawCm
+        }
         val dvParts = buildList {
             diag.dvSourceProfile?.takeIf { it.isNotBlank() }?.let { add("P$it") }
             diag.dvElType?.takeIf { it.isNotBlank() && it != "unknown" }?.let { add(it) }

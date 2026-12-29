@@ -103,6 +103,7 @@ fun PauseOverlay(
     cast: List<MetaCastMember>,
     modifier: Modifier = Modifier,
     showClock: Boolean = true,
+    hdrBadge: String? = null,
     positionMs: Long = 0L,
     durationMs: Long = 0L,
     castBrowsing: Boolean = false,
@@ -161,6 +162,7 @@ fun PauseOverlay(
                     cast = cast,
                     positionMs = positionMs,
                     durationMs = durationMs,
+                    hdrBadge = hdrBadge,
                     castBrowsing = castBrowsing,
                     onCastSelected = { updateSelectedCast(it) }
                 )
@@ -241,6 +243,7 @@ private fun PauseMetadataView(
     cast: List<MetaCastMember>,
     positionMs: Long,
     durationMs: Long,
+    hdrBadge: String? = null,
     castBrowsing: Boolean = false,
     onCastSelected: (MetaCastMember) -> Unit
 ) {
@@ -333,7 +336,8 @@ private fun PauseMetadataView(
 
             val hasEpisodeBadge = type in listOf("series", "tv", "show", "anime") && season != null && episode != null
             val hasYearBadge = !year.isNullOrBlank()
-            if (hasEpisodeBadge || hasYearBadge) {
+            val activeHdrBadge = hdrBadge?.trim()?.takeIf { it.isNotEmpty() && !it.equals("SDR", ignoreCase = true) }
+            if (hasEpisodeBadge || hasYearBadge || activeHdrBadge != null) {
                 Row(
                     modifier = Modifier.padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -346,6 +350,9 @@ private fun PauseMetadataView(
                     }
                     if (hasYearBadge) {
                         PauseMetaPill(text = year!!)
+                    }
+                    if (activeHdrBadge != null) {
+                        PauseMetaPill(text = activeHdrBadge)
                     }
                 }
             }

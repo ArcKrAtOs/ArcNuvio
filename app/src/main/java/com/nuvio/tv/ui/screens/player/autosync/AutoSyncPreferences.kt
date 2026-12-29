@@ -17,6 +17,9 @@ internal object AutoSyncPreferences {
     private const val PREFS_NAME = "nuvio_tv_autosync"
     private const val KEY_ENABLED = "automatic_subtitle_sync_enabled"
     private const val KEY_SYNC_TOLERANCE_MS = "automatic_subtitle_sync_tolerance_ms"
+    private const val KEY_OSD_ENABLED = "automatic_subtitle_sync_osd_enabled"
+    private const val KEY_OSD_TRANSPARENCY = "automatic_subtitle_sync_osd_transparency"
+    private const val KEY_OSD_DOT_ONLY = "automatic_subtitle_sync_osd_dot_only"
 
     private val lock = Any()
     @Volatile private var initialized = false
@@ -36,6 +39,15 @@ internal object AutoSyncPreferences {
     private val _syncToleranceMs = MutableStateFlow(DEFAULT_SYNC_TOLERANCE_MS)
     val syncToleranceMs: StateFlow<Int> = _syncToleranceMs.asStateFlow()
 
+    private val _osdEnabled = MutableStateFlow(true)
+    val osdEnabled: StateFlow<Boolean> = _osdEnabled.asStateFlow()
+
+    private val _osdTransparency = MutableStateFlow(0)
+    val osdTransparency: StateFlow<Int> = _osdTransparency.asStateFlow()
+
+    private val _osdDotOnly = MutableStateFlow(false)
+    val osdDotOnly: StateFlow<Boolean> = _osdDotOnly.asStateFlow()
+
     fun ensureLoaded(context: Context) {
         if (initialized) return
         synchronized(lock) {
@@ -45,6 +57,9 @@ internal object AutoSyncPreferences {
             _enabledState.value = _enabled.value
             _syncToleranceMs.value = prefs.getInt(KEY_SYNC_TOLERANCE_MS, DEFAULT_SYNC_TOLERANCE_MS)
                 .takeIf { it in syncToleranceOptionsMs } ?: DEFAULT_SYNC_TOLERANCE_MS
+            _osdEnabled.value = prefs.getBoolean(KEY_OSD_ENABLED, true)
+            _osdTransparency.value = prefs.getInt(KEY_OSD_TRANSPARENCY, 0).coerceIn(0, 100)
+            _osdDotOnly.value = prefs.getBoolean(KEY_OSD_DOT_ONLY, false)
             initialized = true
         }
     }
@@ -74,6 +89,40 @@ internal object AutoSyncPreferences {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_SYNC_TOLERANCE_MS, toleranceMs)
+            .apply()
+    }
+
+    fun setOsdEnabled(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        if (_osdEnabled.value == enabled) return
+        _osdEnabled.value = enabled
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OSD_ENABLED, enabled)
+            .apply()
+    }
+
+    fun setOsdTransparency(context: Context, transparency: Int) {
+        ensureLoaded(context)
+        val clamped = transparency.coerceIn(0, 100)
+        if (_osdTransparency.value == clamped) return
+        _osdTransparency.value = clamped
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_OSD_TRANSPARENCY, clamped)
+            .apply()
+    }
+
+    fun setOsdDotOnly(context: Context, dotOnly: Boolean) {
+        ensureLoaded(context)
+        if (_osdDotOnly.value == dotOnly) return
+        _osdDotOnly.value = dotOnly
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OSD_DOT_ONLY, dotOnly)
             .apply()
     }
 

@@ -1165,6 +1165,7 @@
     <string name="sub_advanced_section">Advanced subtitle rendering</string>
     <string name="sub_hdr_dim_player_controls">Dim player controls on HDR</string>
     <string name="sub_hdr_dim_player_controls_sub">Apply the HDR brightness to the player controls and menus shown over HDR and Dolby Vision video</string>
+    <string name="sub_hdr_controls_brightness">HDR controls brightness</string>
     <string name="sub_appearance">Subtitle Appearance</string>
     <string name="sub_appearance_desc">Font, colors, background and shadow</string>
     <string name="sub_appearance_hint">Applies to text subtitles. Styled ASS and image subtitles keep their original appearance.</string>
@@ -1332,10 +1333,18 @@
     <string name="layout_background_mode_sub">Choose how artwork appears behind the page.</string>
     <string name="layout_background_mode_normal">Normal</string>
     <string name="layout_background_mode_normal_desc">Use the standard app background.</string>
+    <string name="layout_background_mode_pure_black">Pure Black (#000000)</string>
+    <string name="layout_background_mode_pure_black_desc">Use a true pure black background for OLED displays.</string>
     <string name="layout_background_mode_cinematic">Cinematic</string>
     <string name="layout_background_mode_cinematic_desc">Show a soft blurred backdrop behind the page.</string>
     <string name="layout_background_mode_dominant_color">Dominant Color</string>
     <string name="layout_background_mode_dominant_color_desc">Match the page background to the main color from the backdrop.</string>
+    <string name="tmdb_keep_english_titles_title">Keep English Titles &amp; ClearLogos</string>
+    <string name="tmdb_keep_english_titles_subtitle">Show English titles and logos while keeping synopsis in the selected language.</string>
+    <string name="tmdb_custom_api_key_title">Custom TMDB API Key</string>
+    <string name="tmdb_custom_api_key_subtitle">Override the built-in TMDB API key with your own key.</string>
+    <string name="tmdb_custom_api_key_default">Default</string>
+    <string name="tmdb_custom_api_key_hint">Enter TMDB v3 API key</string>
     <string name="layout_classic_focus_gradient">Focused item gradient</string>
     <string name="layout_classic_focus_gradient_sub">Blend artwork colors into the right side of Classic home.</string>
     <string name="layout_show_hero">Show hero section</string>

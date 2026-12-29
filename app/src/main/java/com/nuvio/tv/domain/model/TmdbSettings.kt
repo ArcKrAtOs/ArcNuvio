@@ -6,6 +6,10 @@ data class TmdbSettings(
     val enrichContinueWatching: Boolean = true,
     // TMDB language preference (ISO-639-1, default English)
     val language: String = "en",
+    // Keep English titles and ClearLogos while keeping overview/synopsis in selected language
+    val keepEnglishTitlesAndLogos: Boolean = false,
+    // Optional user-provided TMDB API key overriding BuildConfig.TMDB_API_KEY
+    val customApiKey: String = "",
     // Group: Artwork (logo, backdrop)
     val useArtwork: Boolean = true,
     // Group: Basic Info (description, genres, rating)

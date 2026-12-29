@@ -2650,6 +2650,34 @@ fun PlayerScreen(
                 label = "skipButtonBottomPadding"
             )
 
+            val autoSyncOsdBottomPadding = animateDpAsState(
+                targetValue = if (skipButtonActuallyVisible) 86.dp else 30.dp,
+                animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
+                label = "autoSyncOsdBottomPadding"
+            )
+            val autoSyncOsdAllowed = !uiState.showControls &&
+                !uiState.showPauseOverlay &&
+                !uiState.showLoadingOverlay &&
+                !uiState.showAudioOverlay &&
+                !uiState.showSubtitleOverlay &&
+                !uiState.showSourcesPanel &&
+                !uiState.showMoreDialog &&
+                !uiState.showStreamInfoOverlay &&
+                !uiState.showSubtitleDelayOverlay &&
+                !uiState.showSubtitleTimingDialog &&
+                !postPlayRecommendationState.isVisible &&
+                uiState.error == null
+            com.nuvio.tv.ui.screens.player.autosync.AutoSyncStatusOsd(
+                subtitleUrl = uiState.selectedAddonSubtitle?.url,
+                playbackKey = uiState.currentStreamUrl,
+                subtitlePanelOpen = uiState.showSubtitleOverlay,
+                allowed = autoSyncOsdAllowed,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 32.dp, bottom = autoSyncOsdBottomPadding.value)
+                    .zIndex(2.2f)
+            )
+
             // Skip Intro button (bottom-left, lifted when controls are visible)
             val skipIntroCanFocus = isSkipIntroCanFocus(
                 subtitleOverlayVisible = uiState.showSubtitleOverlay,
@@ -3634,8 +3662,26 @@ internal fun ExoPlayerSurface(
     LaunchedEffect(playerView, subtitleStyle, subtitleLiftPx, dimAssOnHdr) {
         playerView.applySubtitleStyleIfNeeded(subtitleStyle, liftPx = subtitleLiftPx, dimAssOnHdr = dimAssOnHdr)
         if (!controller.isSidecarAddonSubtitleActive()) {
-            playerView.subtitleView?.setCues(player.currentCues.cues.map { controller.presentSubtitleCue(it) })
+            val cues = player.currentCues.cues.map { controller.presentSubtitleCue(it) }
+            val subView = playerView.subtitleView
+            val hasBitmapCue = cues.any { it.bitmap != null }
+            if (subView != null) {
+                if (dimAssOnHdr && subtitleStyle.hdrStyleEnabled && hasBitmapCue) {
+                    val scale = com.nuvio.tv.data.local.SubtitleStyleSettings
+                        .hdrBrightnessFactor(subtitleStyle.hdrBrightness)
+                    val paint = android.graphics.Paint().apply {
+                        colorFilter = android.graphics.ColorMatrixColorFilter(
+                            android.graphics.ColorMatrix().apply { setScale(scale, scale, scale, 1f) }
+                        )
+                    }
+                    subView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, paint)
+                } else {
+                    subView.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                }
+                subView.setCues(cues)
+            }
         } else {
+            playerView.subtitleView?.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
             controller.renderSidecarCuesAtCurrentPosition()
         }
     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -141,48 +142,56 @@ internal object AutoSyncSyncedSubtitle {
     }
 }
 
-internal class AutoSyncStatusLook(val icon: ImageVector, val color: Color, val label: Int)
+internal data class AutoSyncStateVisual(val icon: ImageVector, val color: Color, val label: Int)
 
 @Composable
-internal fun autoSyncStatusLook(state: AutoSyncState): AutoSyncStatusLook {
+internal fun autoSyncStateVisual(state: AutoSyncState): AutoSyncStateVisual {
     val colors = NuvioTheme.colors
     return when (state) {
-        AutoSyncState.SYNCED -> AutoSyncStatusLook(Icons.Default.Check, colors.Success, R.string.autosync_status_synced)
-        AutoSyncState.PARTIAL -> AutoSyncStatusLook(Icons.Default.PriorityHigh, colors.Warning, R.string.autosync_status_partial)
-        AutoSyncState.NOT_NEEDED -> AutoSyncStatusLook(
+        AutoSyncState.SYNCED -> AutoSyncStateVisual(Icons.Default.Check, colors.Success, R.string.autosync_status_synced)
+        AutoSyncState.PARTIAL -> AutoSyncStateVisual(Icons.Default.PriorityHigh, colors.Warning, R.string.autosync_status_partial)
+        AutoSyncState.NOT_NEEDED -> AutoSyncStateVisual(
             Icons.AutoMirrored.Filled.ArrowForward,
             colors.TextSecondary,
             R.string.autosync_status_not_needed,
         )
-        AutoSyncState.IN_PROGRESS -> AutoSyncStatusLook(Icons.Default.Sync, colors.Warning, R.string.autosync_status_in_progress)
-        AutoSyncState.NO_FIT -> AutoSyncStatusLook(Icons.Default.PriorityHigh, NuvioPrimitives.violet300, R.string.autosync_status_no_fit)
-        AutoSyncState.NO_REFERENCE -> AutoSyncStatusLook(
+        AutoSyncState.IN_PROGRESS -> AutoSyncStateVisual(Icons.Default.Sync, colors.Warning, R.string.autosync_status_in_progress)
+        AutoSyncState.NO_FIT -> AutoSyncStateVisual(Icons.Default.PriorityHigh, NuvioPrimitives.violet300, R.string.autosync_status_no_fit)
+        AutoSyncState.NO_REFERENCE -> AutoSyncStateVisual(
             Icons.Default.Remove,
             colors.TextSecondary,
             R.string.autosync_status_no_reference,
         )
-        AutoSyncState.FAILED -> AutoSyncStatusLook(Icons.Default.Close, colors.Error, R.string.autosync_status_failed)
-        AutoSyncState.DISABLED -> AutoSyncStatusLook(Icons.Default.SyncDisabled, colors.TextSecondary, R.string.autosync_status_disabled)
+        AutoSyncState.FAILED -> AutoSyncStateVisual(Icons.Default.Close, colors.Error, R.string.autosync_status_failed)
+        AutoSyncState.DISABLED -> AutoSyncStateVisual(Icons.Default.SyncDisabled, colors.TextSecondary, R.string.autosync_status_disabled)
     }
+}
+
+internal class AutoSyncStatusLook(val icon: ImageVector, val color: Color, val label: Int)
+
+@Composable
+internal fun autoSyncStatusLook(state: AutoSyncState): AutoSyncStatusLook {
+    val visual = autoSyncStateVisual(state)
+    return AutoSyncStatusLook(visual.icon, visual.color, visual.label)
 }
 
 /** The round status mark on its own, as the subtitle panel's sync row carries it. */
 @Composable
-internal fun AutoSyncStatusMark(state: AutoSyncState, modifier: Modifier = Modifier) {
-    val look = autoSyncStatusLook(state)
+internal fun AutoSyncStatusMark(state: AutoSyncState, modifier: Modifier = Modifier, animate: Boolean = true) {
+    val visual = autoSyncStateVisual(state)
     Box(
         modifier = modifier
             .size(16.dp)
-            .background(look.color.copy(alpha = 0.18f), CircleShape),
+            .background(visual.color.copy(alpha = 0.18f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (state == AutoSyncState.IN_PROGRESS) {
-            SpinningStatusIcon(look.icon, look.color)
+            SpinningStatusIcon(visual.icon, visual.color, animate = animate)
         } else {
             Icon(
-                imageVector = look.icon,
+                imageVector = visual.icon,
                 contentDescription = null,
-                tint = look.color,
+                tint = visual.color,
                 modifier = Modifier.size(10.dp),
             )
         }
@@ -198,46 +207,71 @@ internal fun AutoSyncStatusIndicator(subtitleUrl: String?, modifier: Modifier = 
 
 @Composable
 internal fun AutoSyncStatusIndicator(state: AutoSyncState, modifier: Modifier = Modifier) {
-    val look = autoSyncStatusLook(state)
+    AutoSyncStatusContent(state = state, onVideo = false, animate = true, modifier = modifier)
+}
+
+@Composable
+internal fun AutoSyncStatusContent(
+    state: AutoSyncState,
+    onVideo: Boolean = false,
+    animate: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val visual = autoSyncStateVisual(state)
     Row(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (onVideo) {
+                Modifier
+                    .background(Color.Black.copy(alpha = 0.58f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            } else {
+                Modifier
+            }
+        ),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AutoSyncStatusMark(state)
+        AutoSyncStatusMark(state, animate = animate)
         Column {
             Text(
                 text = stringResource(R.string.autosync_status_title),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = smallText(9.sp), lineHeight = smallText(9.sp) * (4f / 3f)),
-                color = NuvioTheme.colors.TextTertiary,
+                color = if (onVideo) Color.White.copy(alpha = 0.7f) else NuvioTheme.colors.TextTertiary,
             )
             Text(
-                text = stringResource(look.label),
+                text = stringResource(visual.label),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = smallText(11.sp),
                     lineHeight = smallText(11.sp) * (14f / 11f),
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = look.color,
+                color = visual.color,
             )
         }
     }
 }
 
 @Composable
-private fun SpinningStatusIcon(icon: ImageVector, tint: Color) {
-    val angle by rememberInfiniteTransition(label = "autosync_status").animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 1_200, easing = LinearEasing)),
-        label = "autosync_status_angle",
-    )
+private fun SpinningStatusIcon(icon: ImageVector, tint: Color, animate: Boolean = true) {
+    val angle = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(animate) {
+        if (!animate) {
+            angle.stop()
+            return@LaunchedEffect
+        }
+        while (true) {
+            angle.animateTo(
+                targetValue = angle.value - 360f,
+                animationSpec = tween(durationMillis = 1_200, easing = LinearEasing),
+            )
+        }
+    }
     Icon(
         imageVector = icon,
         contentDescription = null,
         tint = tint,
         modifier = Modifier
             .size(10.dp)
-            .graphicsLayer { rotationZ = angle },
+            .graphicsLayer { rotationZ = angle.value },
     )
 }

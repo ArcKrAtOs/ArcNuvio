@@ -23,6 +23,11 @@ internal fun BackgroundModeRow(
             stringResource(R.string.layout_background_mode_normal_desc)
         ),
         SettingsPickerOption(
+            BackgroundMode.PURE_BLACK,
+            stringResource(R.string.layout_background_mode_pure_black),
+            stringResource(R.string.layout_background_mode_pure_black_desc)
+        ),
+        SettingsPickerOption(
             BackgroundMode.CINEMATIC,
             stringResource(R.string.layout_background_mode_cinematic),
             stringResource(R.string.layout_background_mode_cinematic_desc)

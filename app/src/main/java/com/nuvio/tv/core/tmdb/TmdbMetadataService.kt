@@ -47,7 +47,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 private const val TAG = "TmdbMetadataService"
-private val TMDB_API_KEY = BuildConfig.TMDB_API_KEY
+private val TMDB_API_KEY: String get() = TmdbRuntimeConfig.apiKey()
 private const val TMDB_TRAILER_FALLBACK_LANGUAGE = "en-US"
 private const val TMDB_SEASON_REQUEST_CONCURRENCY = 4
 private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
@@ -201,7 +201,17 @@ class TmdbMetadataService(
     ): TmdbEnrichment? =
         withContext(ioDispatcher) {
             val normalizedLanguage = normalizeTmdbLanguage(language)
-            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
+            val keepEnglishTitleAndLogo = TmdbRuntimeConfig.keepEnglishTitlesAndLogos &&
+                !normalizedLanguage.startsWith("en")
+            val logoLanguage = if (keepEnglishTitleAndLogo) "en" else normalizedLanguage
+            val cacheKey = buildString {
+                append(tmdbId)
+                append(':')
+                append(contentType.name)
+                append(':')
+                append(normalizedLanguage)
+                if (keepEnglishTitleAndLogo) append(":enTitle")
+            }
             enrichmentCache[cacheKey]?.let {
                 onHeroReady?.invoke(it.heroContent())
                 return@withContext it
@@ -226,11 +236,15 @@ class TmdbMetadataService(
             }
 
             try {
-                val includeImageLanguage = buildString {
-                    append(normalizedLanguage.substringBefore("-"))
-                    append(",")
-                    append(normalizedLanguage)
-                    append(",en,null")
+                val includeImageLanguage = if (keepEnglishTitleAndLogo) {
+                    "en,null"
+                } else {
+                    buildString {
+                        append(normalizedLanguage.substringBefore("-"))
+                        append(",")
+                        append(normalizedLanguage)
+                        append(",en,null")
+                    }
                 }
 
                 // Details callers publish hero data before launching below-the-fold work.
@@ -292,7 +306,7 @@ class TmdbMetadataService(
                     onHeroReady?.invoke(TmdbHeroContent(
                         backdrop = buildImageUrl(heroDetails?.backdropPath, TmdbImageSizes.backdrop),
                         logo = buildImageUrl(heroImages?.logos?.let {
-                            selectBestLocalizedImagePath(it, normalizedLanguage)
+                            selectBestLocalizedImagePath(it, logoLanguage)
                         }, "original"),
                         description = heroDetails?.overview?.takeIf { it.isNotBlank() },
                         genres = heroDetails?.genres?.mapNotNull { it.name.trim().takeIf(String::isNotBlank) }.orEmpty(),
@@ -406,7 +420,21 @@ class TmdbMetadataService(
                 val isCjkLanguage = normalizedLanguage.startsWith("ja") ||
                     normalizedLanguage.startsWith("ko") ||
                     normalizedLanguage.startsWith("zh")
-                if (
+                if (keepEnglishTitleAndLogo) {
+                    val englishTitle = runCatching {
+                        when (tmdbType) {
+                            "tv" -> tmdbApi.getTvDetails(numericId, TMDB_API_KEY, "en").body()
+                            else -> tmdbApi.getMovieDetails(numericId, TMDB_API_KEY, "en").body()
+                        }?.let { englishDetails ->
+                            (englishDetails.title ?: englishDetails.name)
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                        }
+                    }.getOrNull()
+                    if (englishTitle != null) {
+                        localizedTitle = englishTitle
+                    }
+                } else if (
                     normalizedLanguage != "en" &&
                     !isCjkLanguage &&
                     containsCjkOrHangul(localizedTitle ?: originalTitle ?: "")
@@ -456,7 +484,7 @@ class TmdbMetadataService(
                 val collectionName = details?.belongsToCollection?.name
 
                 val logoPath = images?.logos?.let {
-                    selectBestLocalizedImagePath(it, normalizedLanguage)
+                    selectBestLocalizedImagePath(it, logoLanguage)
                 }
 
                 val logo = buildImageUrl(logoPath, size = "original")

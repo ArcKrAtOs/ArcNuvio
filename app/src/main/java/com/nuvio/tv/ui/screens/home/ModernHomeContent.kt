@@ -801,7 +801,8 @@ fun ModernHomeContent(
         LocalContext.current.resources.displayMetrics.heightPixels.toDp()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
+    val homeBgColor = if (uiState.homeBackgroundMode == com.nuvio.tv.domain.model.BackgroundMode.PURE_BLACK) Color.Black else NuvioTheme.colors.Background
+    Box(modifier = Modifier.fillMaxSize().background(homeBgColor)) {
             val posterCardCornerRadius = remember(uiState.posterCardCornerRadiusDp) { uiState.posterCardCornerRadiusDp.dp }
             val rowHorizontalPadding = if (isV2) 24.dp else 52.dp
 
@@ -1212,7 +1213,7 @@ fun ModernHomeContent(
                     source = heroArtworkSource,
                     spec = heroArtworkSpec,
                     startInset = artworkStartInset,
-                    bgColor = NuvioTheme.colors.Background
+                    bgColor = homeBgColor
                 )
             }
             ModernHomeHero(
@@ -1224,6 +1225,7 @@ fun ModernHomeContent(
                 isFullScreen = isFullScreenLambda,
                 isFramedFullScreen = isFramedFullScreenLambda,
                 hasArtworkBackground = heroArtworkSpec != null,
+                bgColorOverride = if (uiState.homeBackgroundMode == com.nuvio.tv.domain.model.BackgroundMode.PURE_BLACK) Color.Black else null,
                 trailerBottomLimit = screenHeight - rowsViewportHeight - 8.dp,
                 mediaModifier = heroMediaModifier,
                 onTrailerEnded = onTrailerEndedLambda,
@@ -1473,6 +1475,7 @@ private fun ModernHomeHero(
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
     hasArtworkBackground: Boolean = false,
+    bgColorOverride: Color? = null,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
     mediaModifier: Modifier,
     onTrailerEnded: () -> Unit,
@@ -1500,6 +1503,7 @@ private fun ModernHomeHero(
         isFullScreen = isFullScreen,
         isFramedFullScreen = isFramedFullScreen,
         hasArtworkBackground = hasArtworkBackground,
+        bgColorOverride = bgColorOverride,
         heroMediaWidthPx = heroMediaWidthPx,
         heroMediaHeightPx = heroMediaHeightPx,
         trailerBottomLimit = trailerBottomLimit,
@@ -1542,6 +1546,7 @@ private fun ModernHeroSection(
     isFullScreen: () -> Boolean,
     isFramedFullScreen: () -> Boolean = { false },
     hasArtworkBackground: Boolean = false,
+    bgColorOverride: Color? = null,
     heroMediaWidthPx: Int,
     heroMediaHeightPx: Int,
     trailerBottomLimit: androidx.compose.ui.unit.Dp,
@@ -1550,7 +1555,7 @@ private fun ModernHeroSection(
     onFirstFrameRendered: () -> Unit
 ) {
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val bgColor = NuvioTheme.colors.Background
+    val bgColor = bgColorOverride ?: NuvioTheme.colors.Background
     ModernHeroScene(
         state = heroSceneState,
         isFullScreen = isFullScreen,

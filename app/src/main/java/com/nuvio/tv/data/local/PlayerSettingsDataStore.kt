@@ -187,7 +187,8 @@ data class SubtitleStyleSettings(
     val hdrStyleEnabled: Boolean = false,
     val hdrTextColor: Int = Color.White.toArgb(),
     val hdrBrightness: Int = HDR_BRIGHTNESS_DEFAULT, // 0-100, see hdrBrightnessFactor
-    val hdrDimPlayerControls: Boolean = false
+    val hdrDimPlayerControls: Boolean = false,
+    val hdrControlsBrightness: Int = HDR_BRIGHTNESS_DEFAULT
 ) {
     /** What the players use: Prefer SDH sets Strip SDH aside without changing its saved value. */
     val effectiveStripSdh: Boolean
@@ -224,12 +225,12 @@ data class SubtitleStyleSettings(
     }
 
     /**
-     * Brightness factor for the player controls and menus drawn over the video: the HDR brightness
+     * Brightness factor for the player controls and menus drawn over the video: the HDR controls brightness
      * on HDR/Dolby Vision video when both HDR options are enabled, otherwise full brightness.
      */
     fun playerControlsBrightness(isHdrVideo: Boolean): Float {
         if (!isHdrVideo || !hdrStyleEnabled || !hdrDimPlayerControls) return 1f
-        return hdrBrightnessFactor(hdrBrightness)
+        return hdrBrightnessFactor(hdrControlsBrightness)
     }
 
     /** The style the in-player editors show: on HDR video with the override enabled, its text color is the HDR one. */
@@ -245,7 +246,7 @@ data class SubtitleStyleSettings(
         const val HDR_BRIGHTNESS_DEFAULT = 58
 
         /** Maps the 0-100 setting onto 30%-100% of full brightness, so 0 still leaves readable text. */
-        private fun hdrBrightnessFactor(brightness: Int): Float =
+        internal fun hdrBrightnessFactor(brightness: Int): Float =
             (0.7f * brightness.coerceIn(HDR_BRIGHTNESS_MIN, HDR_BRIGHTNESS_MAX) + 30f) / 100f
 
         private fun scaleColorBrightness(color: Int, factor: Float): Int {
@@ -1102,6 +1103,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val subtitleHdrTextColorKey = intPreferencesKey("subtitle_hdr_text_color")
     private val subtitleHdrBrightnessKey = intPreferencesKey("subtitle_hdr_brightness")
     private val subtitleHdrDimPlayerControlsKey = booleanPreferencesKey("subtitle_hdr_dim_player_controls")
+    private val subtitleHdrControlsBrightnessKey = intPreferencesKey("subtitle_hdr_controls_brightness")
 
     // Buffer settings keys
     private val minBufferMsKey = intPreferencesKey("min_buffer_ms")
@@ -1738,7 +1740,10 @@ class PlayerSettingsDataStore @Inject constructor(
                         hdrStyleEnabled = prefs.typed(subtitleHdrStyleEnabledKey) ?: (prefs.typed(dimHdrOverlaysKey) ?: false),
                         hdrTextColor = prefs.typed(subtitleHdrTextColorKey) ?: Color.White.toArgb(),
                         hdrBrightness = prefs.typed(subtitleHdrBrightnessKey) ?: SubtitleStyleSettings.HDR_BRIGHTNESS_DEFAULT,
-                        hdrDimPlayerControls = prefs.typed(subtitleHdrDimPlayerControlsKey) ?: false
+                        hdrDimPlayerControls = prefs.typed(subtitleHdrDimPlayerControlsKey) ?: false,
+                        hdrControlsBrightness = prefs.typed(subtitleHdrControlsBrightnessKey)
+                            ?: prefs.typed(subtitleHdrBrightnessKey)
+                            ?: SubtitleStyleSettings.HDR_BRIGHTNESS_DEFAULT
                     )
                 },
                 bufferSettings = BufferSettings(
@@ -2964,6 +2969,7 @@ class PlayerSettingsDataStore @Inject constructor(
             prefs[subtitleBackgroundColorKey] = defaults.backgroundColor
             prefs.remove(subtitleHdrTextColorKey)
             prefs.remove(subtitleHdrBrightnessKey)
+            prefs.remove(subtitleHdrControlsBrightnessKey)
         }
     }
     suspend fun setSubtitleOutlineColor(color: Int) { store().edit { it[subtitleOutlineColorKey] = color } }
@@ -2976,6 +2982,14 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setSubtitleHdrBrightness(brightness: Int) {
         store().edit {
             it[subtitleHdrBrightnessKey] = brightness.coerceIn(
+                SubtitleStyleSettings.HDR_BRIGHTNESS_MIN,
+                SubtitleStyleSettings.HDR_BRIGHTNESS_MAX
+            )
+        }
+    }
+    suspend fun setSubtitleHdrControlsBrightness(brightness: Int) {
+        store().edit {
+            it[subtitleHdrControlsBrightnessKey] = brightness.coerceIn(
                 SubtitleStyleSettings.HDR_BRIGHTNESS_MIN,
                 SubtitleStyleSettings.HDR_BRIGHTNESS_MAX
             )

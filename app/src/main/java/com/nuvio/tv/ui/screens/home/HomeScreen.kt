@@ -139,7 +139,8 @@ fun HomeScreen(
     androidx.compose.runtime.SideEffect {
         HeroArtworkState.reachesUnderSidebar =
             uiState.homeLayout == com.nuvio.tv.domain.model.HomeLayout.MODERN &&
-                uiState.homeBackgroundMode != com.nuvio.tv.domain.model.BackgroundMode.NORMAL
+                uiState.homeBackgroundMode != com.nuvio.tv.domain.model.BackgroundMode.NORMAL &&
+                uiState.homeBackgroundMode != com.nuvio.tv.domain.model.BackgroundMode.PURE_BLACK
     }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle()

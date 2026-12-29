@@ -265,6 +265,25 @@ internal fun PlaybackSubtitlesSection(
                 onValueChange = { brightness -> onUpdate { setSubtitleHdrBrightness(brightness) } },
                 enabled = enabled
             )
+            SettingsToggleRow(
+                title = stringResource(R.string.sub_hdr_dim_player_controls),
+                subtitle = stringResource(R.string.sub_hdr_dim_player_controls_sub),
+                checked = style.hdrDimPlayerControls,
+                onToggle = { onUpdate { setSubtitleHdrDimPlayerControls(!style.hdrDimPlayerControls) } },
+                enabled = enabled
+            )
+            if (style.hdrDimPlayerControls) {
+                SliderSettingsItem(
+                    title = stringResource(R.string.sub_hdr_controls_brightness),
+                    value = style.hdrControlsBrightness,
+                    valueText = "${style.hdrControlsBrightness}%",
+                    minValue = SubtitleStyleSettings.HDR_BRIGHTNESS_MIN,
+                    maxValue = SubtitleStyleSettings.HDR_BRIGHTNESS_MAX,
+                    step = 5,
+                    onValueChange = { brightness -> onUpdate { setSubtitleHdrControlsBrightness(brightness) } },
+                    enabled = enabled
+                )
+            }
         }
     }
     SettingsFoldRow(SettingsFold.SUBTITLE_TIMING) {

@@ -2411,7 +2411,10 @@ fun PlayerRuntimeController.onUserInteraction() {
     if (_uiState.value.showPauseOverlay) {
         cancelPauseOverlay()
         showControlsTemporarily()
-    } else if (pauseOverlayJob != null && !_uiState.value.isPlaying && userPausedManually) {
+        if (!_uiState.value.isPlaying && userPausedManually) {
+            schedulePauseOverlay()
+        }
+    } else if (!_uiState.value.isPlaying && userPausedManually) {
         schedulePauseOverlay()
     }
 }
@@ -3117,6 +3120,9 @@ fun PlayerRuntimeController.onEvent(
         PlayerEvent.OnQmsHintKeep -> qmsHintAnswered(turnOff = false)
         PlayerEvent.OnDismissPauseOverlay -> {
             cancelPauseOverlay()
+            if (!_uiState.value.isPlaying && userPausedManually) {
+                schedulePauseOverlay()
+            }
         }
         PlayerEvent.OnToggleDetails -> toggleDetails()
         PlayerEvent.OnCloseDetails -> closeDetails()
