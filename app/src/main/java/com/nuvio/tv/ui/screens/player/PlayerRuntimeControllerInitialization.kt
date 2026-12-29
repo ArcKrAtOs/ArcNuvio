@@ -1817,7 +1817,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     Hdr10PlusToDv81Config(
                         mode = hdr10PlusMode,
                         statsGeneration = dvStatsGeneration,
-                        smartCmv4Upgrade = smartDoviCmv4Upgrade,
+                        smartCmv4Upgrade = smartCmv4Upgrade,
                         decoderPreCheck = Hdr10PlusDv81DecoderPreCheck { probe ->
                             Hdr10PlusDv81DecoderSelection.preCheck(
                                 probeFormat = probe,
