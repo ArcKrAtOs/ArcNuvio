@@ -242,17 +242,32 @@ jobs:
           fi
 
           notes_file="/tmp/release-notes.md"
+          # RELEASE_NOTES.md is used when it has bullet lines and changed since the previous release,
+          # so an old list is never published twice. Otherwise the default text below is used.
+          prev="${BASE}.$(( REV - 1 ))"
+          use_file=false
+          if [ -f RELEASE_NOTES.md ] && grep -q '^- ' RELEASE_NOTES.md; then
+            if ! git rev-parse -q --verify "refs/tags/${prev}" >/dev/null \
+              || ! git diff --quiet "refs/tags/${prev}" HEAD -- RELEASE_NOTES.md; then
+              use_file=true
+            fi
+          fi
           {
-            echo "Custom signed side-by-side build (**ArcNuvio**, package \`com.nuvio.tv.arcnuvio\`) based on **Nuvio Arc ${BASE}** (rev ${REV})."
-            echo ""
-            echo "### Highlights"
-            echo "- Usenet Live Monitor overlay & player controls button (Classic, V2, and Custom layouts)"
-            echo "- Modern Player HUD overlay styling preserving all Nuvio Arc telemetry"
-            echo "- Curated upstream PRs merged from MONuvio with all conflicts resolved"
-            if [ -s /tmp/new_prs.md ]; then
+            if [ "${use_file}" = true ]; then
+              echo "### What's New in ${TAG}"
+              grep -v '^<!--' RELEASE_NOTES.md
+            else
+              echo "Custom signed side-by-side build (**ArcNuvio**, package \`com.nuvio.tv.arcnuvio\`) based on **Nuvio Arc ${BASE}** (rev ${REV})."
               echo ""
-              echo "### Extra upstream PRs applied in this build"
-              cat /tmp/new_prs.md
+              echo "### Highlights"
+              echo "- Usenet Live Monitor overlay & player controls button (Classic, V2, and Custom layouts)"
+              echo "- Modern Player HUD overlay styling preserving all Nuvio Arc telemetry"
+              echo "- Curated upstream PRs merged from MONuvio with all conflicts resolved"
+              if [ -s /tmp/new_prs.md ]; then
+                echo ""
+                echo "### Extra upstream PRs applied in this build"
+                cat /tmp/new_prs.md
+              fi
             fi
             echo ""
             echo "<!-- nuvio-fork-version-code: ${VCODE} -->"
