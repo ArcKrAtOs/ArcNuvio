@@ -550,6 +550,7 @@ fun EpisodesRow(
     episodes: List<Video>,
     episodeProgressMap: Map<Pair<Int, Int>, com.nuvio.tv.domain.model.WatchProgress> = emptyMap(),
     episodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
+    tmdbEpisodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
     watchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     episodeWatchedPendingKeys: Set<String> = emptySet(),
@@ -770,6 +771,7 @@ fun EpisodesRow(
                     episode = episode,
                     watchProgress = progress,
                     imdbRating = imdbRating,
+                    tmdbRating = seasonEp?.let { tmdbEpisodeRatings[it] },
                     isMarkedWatched = isMarkedWatched,
                     isMarkedRewatched = isMarkedRewatched,
                     blurUnwatched = blurUnwatchedEpisodes,
@@ -892,6 +894,7 @@ private fun EpisodeCard(
     episode: Video,
     watchProgress: com.nuvio.tv.domain.model.WatchProgress? = null,
     imdbRating: Double? = null,
+    tmdbRating: Double? = null,
     isMarkedWatched: Boolean = false,
     isMarkedRewatched: Boolean = false,
     blurUnwatched: Boolean = false,
@@ -916,6 +919,10 @@ private fun EpisodeCard(
     }
     val ratingLabel = remember(imdbRating) {
         imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
+    }
+    val tmdbRatingLabel = remember(imdbRating, tmdbRating) {
+        tmdbRating?.takeIf { it > 0.0 && ratingLabel == null }
+            ?.let { "TMDB " + String.format(Locale.US, "%.1f", it) }
     }
     val description = remember(episode.overview) { episode.overview?.trim().orEmpty() }
     val isWatched = remember(watchProgress, isMarkedWatched) { watchProgress?.isCompleted() == true || isMarkedWatched }
@@ -1112,7 +1119,7 @@ private fun EpisodeCard(
             Text(listOfNotNull(episode.episode?.toString(), episode.title.localizeEpisodeTitle(context)).joinToString(". "),
                 style = typography.bodyMedium, color = textPrimary, minLines = 2, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 3.dp, end = 3.dp))
-            Text(listOfNotNull(runtimeLabel, ratingLabel?.let { "★ $it" }, formattedDate.takeIf(String::isNotBlank)).joinToString(" · "),
+            Text(listOfNotNull(runtimeLabel, ratingLabel?.let { "★ $it" } ?: tmdbRatingLabel, formattedDate.takeIf(String::isNotBlank)).joinToString(" · "),
                 style = typography.labelSmall, color = textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 3.dp, end = 3.dp, bottom = 6.dp))
         }
@@ -1226,7 +1233,7 @@ private fun EpisodeCard(
                     )
                 }
 
-                if (runtimeLabel != null || ratingLabel != null || formattedDate.isNotBlank()) {
+                if (runtimeLabel != null || ratingLabel != null || tmdbRatingLabel != null || formattedDate.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
@@ -1269,6 +1276,10 @@ private fun EpisodeCard(
                                     maxLines = 1
                                 )
                             }
+                        }
+
+                        tmdbRatingLabel?.let { label ->
+                            Text(text = label, style = metaLabelStyle, maxLines = 1)
                         }
 
                         if (formattedDate.isNotBlank()) {

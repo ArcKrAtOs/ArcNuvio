@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.R
+import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -46,6 +48,7 @@ fun CollectionSection(
     items: List<MetaPreview>,
     listState: LazyListState,
     title: String? = null,
+    overview: String? = null,
     posterCardCornerRadius: Dp = NuvioTheme.spacing.md,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
@@ -130,6 +133,18 @@ fun CollectionSection(
                 PanelEyebrow(text = title)
             }
         }
+        val watchedCount = items.count(isItemWatched)
+        val progress = stringResource(R.string.detail_collection_progress, watchedCount, items.size)
+        Text(
+            text = if (overview.isNullOrBlank()) progress else "$progress · $overview",
+            style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextTertiary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth(0.7f)
+                .padding(start = detailStartInset)
+        )
         LazyRow(
             state = listState,
             modifier = Modifier

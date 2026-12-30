@@ -4,6 +4,8 @@ import com.nuvio.tv.domain.model.ScoreSource
 import com.nuvio.tv.core.stream.withFileSizeVisibility
 import com.nuvio.tv.core.stream.withProgress
 import com.nuvio.tv.core.stream.withSourceLineVisibility
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.stateIn
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -1368,6 +1370,11 @@ class MetaDetailsViewModel @Inject constructor(
                     moreLikeThisSource = null,
                     collection = emptyList(),
                     collectionName = null,
+                    collectionOverview = null,
+                    collectionImdbIds = emptyMap(),
+                    tmdbExtras = null,
+                    seasonOverviews = emptyMap(),
+                    tmdbEpisodeRatings = emptyMap(),
                     comments = emptyList(),
                     commentsCurrentPage = 0,
                     commentsPageCount = 0,
@@ -2228,7 +2235,9 @@ class MetaDetailsViewModel @Inject constructor(
         collectionJob?.cancel()
         collectionJob = viewModelScope.launch {
             if (!settings.enabled || !settings.useCollections) {
-                _uiState.update { it.copy(collection = emptyList(), collectionName = null) }
+                _uiState.update {
+                    it.copy(collection = emptyList(), collectionName = null, collectionOverview = null)
+                }
                 return@launch
             }
 
@@ -2256,9 +2265,20 @@ class MetaDetailsViewModel @Inject constructor(
             _uiState.update { state ->
                 state.copy(
                     collection = filteredItems,
-                    collectionName = collection.name ?: collectionName
+                    collectionName = collection.name ?: collectionName,
+                    collectionOverview = collection.overview
                 )
             }
+
+            val imdbIds = coroutineScope {
+                filteredItems.map { item ->
+                    async {
+                        val tmdbId = item.id.removePrefix("tmdb:").toIntOrNull() ?: return@async null
+                        tmdbService.tmdbToImdb(tmdbId, "movie")?.let { item.id to it }
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+            _uiState.update { it.copy(collectionImdbIds = imdbIds) }
         }
     }
 
@@ -2484,6 +2504,8 @@ class MetaDetailsViewModel @Inject constructor(
             _uiState.update { it.copy(tmdbRating = enrichment.rating.toFloat()) }
         }
 
+        _uiState.update { it.copy(tmdbExtras = enrichment?.extras?.takeIf { settings.useDetails }) }
+
         if (enrichment?.collectionId != null) {
             loadCollectionAsync(enrichment.collectionId, enrichment.collectionName, settings)
         }
@@ -2533,7 +2555,13 @@ class MetaDetailsViewModel @Inject constructor(
                 val enrichedMeta = current.copy(videos = enrichVideosWithEpisodes(current.videos, episodeMap, settings))
                 state.copy(
                     meta = enrichedMeta,
-                    episodesForSeason = getEpisodesForSeason(enrichedMeta, state.selectedSeason)
+                    episodesForSeason = getEpisodesForSeason(enrichedMeta, state.selectedSeason),
+                    seasonOverviews = episodeMap.takeIf { settings.useEpisodes }.orEmpty()
+                        .mapNotNull { (key, episode) -> episode.seasonOverview?.let { key.first to it } }
+                        .toMap(),
+                    tmdbEpisodeRatings = episodeMap.takeIf { settings.useEpisodes }.orEmpty()
+                        .mapNotNull { (key, episode) -> episode.voteAverage?.let { key to it } }
+                        .toMap()
                 )
             }
         }
