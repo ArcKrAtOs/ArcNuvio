@@ -2280,26 +2280,10 @@ fun PlayerScreen(
 
             val pauseOverlayVisible = uiState.showPauseOverlay && uiState.error == null &&
                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible && !prepareVisible
-            val pauseTimeline = if (pauseOverlayVisible) {
-                viewModel.playbackTimeline.collectAsState().value
-            } else {
-                null
-            }
-            PauseOverlay(
+            PauseOverlayHost(
                 visible = pauseOverlayVisible,
-                onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
-                title = uiState.title,
-                logo = uiState.logo,
-                episodeTitle = uiState.currentEpisodeTitle,
-                season = uiState.currentSeason,
-                episode = uiState.currentEpisode,
-                year = uiState.releaseYear,
-                type = uiState.contentType,
-                description = uiState.description,
-                cast = uiState.castMembers,
-                showClock = !uiState.isLive && uiState.osdClockEnabled,
-                positionMs = pauseTimeline?.currentPosition ?: 0L,
-                durationMs = pauseTimeline?.duration ?: 0L,
+                viewModel = viewModel,
+                uiState = uiState,
                 castBrowsing = pauseCastBrowsing,
                 selectedCastMember = pauseSelectedCast,
                 onSelectCastMember = { member ->
@@ -2307,9 +2291,6 @@ fun PlayerScreen(
                     if (member == null) {
                         pauseCastBrowsing = true
                     }
-                },
-                fetchPersonDetail = { personId, personName ->
-                    viewModel.fetchPausePersonDetail(personId = personId, personName = personName)
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -3659,29 +3640,52 @@ internal fun ExoPlayerSurface(
         if (fillsScreen) playerView.reportSubtitleTextMetrics()
     }
 
+    var cachedBitmapDimPaint by remember { mutableStateOf<android.graphics.Paint?>(null) }
+    var cachedBitmapDimScale by remember { mutableStateOf(-1f) }
+    var bitmapDimLayerActive by remember { mutableStateOf(false) }
+
     LaunchedEffect(playerView, subtitleStyle, subtitleLiftPx, dimAssOnHdr) {
         playerView.applySubtitleStyleIfNeeded(subtitleStyle, liftPx = subtitleLiftPx, dimAssOnHdr = dimAssOnHdr)
         if (!controller.isSidecarAddonSubtitleActive()) {
             val cues = player.currentCues.cues.map { controller.presentSubtitleCue(it) }
             val subView = playerView.subtitleView
-            val hasBitmapCue = cues.any { it.bitmap != null }
             if (subView != null) {
-                if (dimAssOnHdr && subtitleStyle.hdrStyleEnabled && hasBitmapCue) {
+                val hasBitmapCue = cues.any { it.bitmap != null }
+                val hasTextCue = cues.any { it.bitmap == null && !it.text.isNullOrEmpty() }
+                val hdrBitmapEnabled = dimAssOnHdr && subtitleStyle.hdrStyleEnabled
+                val keepHardwareLayer = hdrBitmapEnabled && (hasBitmapCue || (cues.isEmpty() && bitmapDimLayerActive))
+                if (keepHardwareLayer && !hasTextCue) {
                     val scale = com.nuvio.tv.data.local.SubtitleStyleSettings
                         .hdrBrightnessFactor(subtitleStyle.hdrBrightness)
-                    val paint = android.graphics.Paint().apply {
-                        colorFilter = android.graphics.ColorMatrixColorFilter(
-                            android.graphics.ColorMatrix().apply { setScale(scale, scale, scale, 1f) }
-                        )
+                    val paint = if (cachedBitmapDimPaint != null && cachedBitmapDimScale == scale) {
+                        cachedBitmapDimPaint
+                    } else {
+                        android.graphics.Paint().apply {
+                            colorFilter = android.graphics.ColorMatrixColorFilter(
+                                android.graphics.ColorMatrix().apply { setScale(scale, scale, scale, 1f) }
+                            )
+                        }.also {
+                            cachedBitmapDimPaint = it
+                            cachedBitmapDimScale = scale
+                        }
                     }
-                    subView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, paint)
-                } else {
+                    if (!bitmapDimLayerActive || subView.layerType != android.view.View.LAYER_TYPE_HARDWARE) {
+                        subView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, paint)
+                    } else {
+                        subView.setLayerPaint(paint)
+                    }
+                    bitmapDimLayerActive = true
+                } else if (bitmapDimLayerActive || subView.layerType != android.view.View.LAYER_TYPE_NONE) {
                     subView.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                    bitmapDimLayerActive = false
                 }
                 subView.setCues(cues)
             }
         } else {
-            playerView.subtitleView?.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+            if (bitmapDimLayerActive) {
+                playerView.subtitleView?.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                bitmapDimLayerActive = false
+            }
             controller.renderSidecarCuesAtCurrentPosition()
         }
     }
@@ -6404,3 +6408,53 @@ private fun Modifier.startAndBottomPadding(start: Dp, bottom: androidx.compose.r
             placeable.placeRelative(startPx, 0)
         }
     }
+
+@Composable
+private fun PauseOverlayHost(
+    visible: Boolean,
+    viewModel: PlayerViewModel,
+    uiState: PlayerUiState,
+    castBrowsing: Boolean,
+    selectedCastMember: com.nuvio.tv.domain.model.MetaCastMember?,
+    onSelectCastMember: (com.nuvio.tv.domain.model.MetaCastMember?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pauseTimeline = if (visible) {
+        viewModel.playbackTimeline.collectAsState().value
+    } else {
+        null
+    }
+    val hdrBadge = remember(visible, uiState.currentStreamUrl, uiState.isHdrVideo) {
+        if (visible) viewModel.getLiveHdrRangeLabel() else null
+    }
+    val scopedModifier = if (visible) {
+        modifier.playerControlsBrightness(uiState.playerControlsBrightness)
+    } else {
+        modifier
+    }
+    PauseOverlay(
+        visible = visible,
+        onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
+        title = uiState.title,
+        logo = uiState.logo,
+        episodeTitle = uiState.currentEpisodeTitle,
+        season = uiState.currentSeason,
+        episode = uiState.currentEpisode,
+        year = uiState.releaseYear,
+        type = uiState.contentType,
+        description = uiState.description,
+        cast = uiState.castMembers,
+        showClock = !uiState.isLive && uiState.osdClockEnabled,
+        hdrBadge = hdrBadge,
+        positionMs = pauseTimeline?.currentPosition ?: 0L,
+        durationMs = pauseTimeline?.duration ?: 0L,
+        castBrowsing = castBrowsing,
+        selectedCastMember = selectedCastMember,
+        onSelectCastMember = onSelectCastMember,
+        fetchPersonDetail = { personId, personName ->
+            viewModel.fetchPausePersonDetail(personId = personId, personName = personName)
+        },
+        modifier = scopedModifier
+    )
+}
+

@@ -2233,11 +2233,15 @@ internal fun PlayerRuntimeController.schedulePauseOverlay() {
     if (!_uiState.value.pauseOverlayEnabled || !hasRenderedFirstFrame || !userPausedManually ||
         partyBridge?.partyPaused == true
     ) {
-        _uiState.update { it.copy(showPauseOverlay = false) }
+        if (_uiState.value.showPauseOverlay) {
+            _uiState.update { it.copy(showPauseOverlay = false) }
+        }
         return
     }
 
-    _uiState.update { it.copy(showPauseOverlay = false) }
+    if (_uiState.value.showPauseOverlay) {
+        _uiState.update { it.copy(showPauseOverlay = false) }
+    }
     pauseOverlayJob = scope.launch {
         delay(pauseOverlayDelayMs)
         val s = _uiState.value
@@ -2369,7 +2373,9 @@ internal fun PlayerRuntimeController.cancelPauseOverlay() {
     pauseOverlayJob?.cancel()
     pauseOverlayJob = null
     pauseDetails.clear()
-    _uiState.update { it.copy(showPauseOverlay = false) }
+    if (_uiState.value.showPauseOverlay) {
+        _uiState.update { it.copy(showPauseOverlay = false) }
+    }
 }
 
 /** Opens the pause overlay at once, pausing first, whatever the Pause overlay setting says. */
