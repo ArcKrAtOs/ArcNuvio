@@ -167,17 +167,9 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
 ) {
     mpvMediaLoadPrepared = true
     prefetchAutoSyncIndex(url, headers) // AutoSync hook
-    // Reads the Exo player's session, so it goes before the player is released.
-    notifyAudioSessionUpdate(false)
-    _exoPlayer?.let { player ->
-        runCatching { player.releaseAssHandlerCompat() }
-        player.release()
-    }
-    _exoPlayer = null
+    disposeExoPlayerBeforeRebuild()
     lastMpvOutputChannels = -1
-    nativeVideoSelection.clear()
     trackSelector = null
-    releaseMediaSession()
 
     val view = mpvView
     if (view == null) {

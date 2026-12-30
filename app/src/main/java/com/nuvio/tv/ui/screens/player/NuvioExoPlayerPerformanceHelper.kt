@@ -401,6 +401,7 @@ object NuvioExoPlayerPerformanceHelper {
                 "ExoPerformance",
                 "buildLoadControl: targetBufferSizeMb=$targetBufferSizeMb, chunkOverheadMb=$chunkOverheadMb, effectiveTargetBufferMb=$effectiveTargetBufferMb, targetBytes=$targetBufferBytes, backBufferMs=$fittedBackBufferMs (set=$backBufferMs) referenceMb=${referenceBytes / (1024L * 1024L)} fileKbps=${fileBitrateBps / 1000}"
             )
+            val isLowRamDevice = context?.let { getSafeNativeMemoryLimitMb(it) <= 100 } ?: false
             // Same parameters the Builder took; the subclass adds the seek-thumbnail read-ahead reserve (4K-E).
             com.nuvio.tv.core.player.ReservableLoadControl(
                 allocator = allocator,
@@ -409,9 +410,9 @@ object NuvioExoPlayerPerformanceHelper {
                 bufferForPlaybackMs = bufferForPlaybackMs,
                 bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
                 targetBufferBytes = targetBufferBytes,
-                // The byte target has to gate everything the allocator holds, or the back buffer
-                // is charged on top of it and the configured size is not a limit at all.
-                prioritizeTimeOverSizeThresholds = false,
+                // Respect minBufferMs on devices with adequate RAM so high-bitrate 4K remux / P2P
+                // streams don't stall below minBufferMs, while keeping strict byte gating on low-RAM TVs.
+                prioritizeTimeOverSizeThresholds = !isLowRamDevice,
                 // Forward buffer protects playback and the back buffer only protects a seek back,
                 // so the back buffer is the side that gives way when both cannot fit the target.
                 backBufferDurationMs = fittedBackBufferMs,

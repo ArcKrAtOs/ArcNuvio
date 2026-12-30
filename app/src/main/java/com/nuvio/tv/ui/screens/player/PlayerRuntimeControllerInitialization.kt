@@ -300,7 +300,7 @@ internal fun PlayerRuntimeController.applyMediaSourceFactorySettings(playerSetti
  * Returns true when an ExoPlayer was actually released, so the caller
  * can skip the settle that only a release needs.
  */
-private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild(): Boolean {
+internal fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild(): Boolean {
     notifyAudioSessionUpdate(false)
     releaseMediaSession()
     stopLibassAddonSubtitle()
