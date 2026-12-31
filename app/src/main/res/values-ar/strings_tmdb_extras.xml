@@ -10,4 +10,12 @@
         <item quantity="many">الحلقة القادمة بعد %d يوم</item>
         <item quantity="other">الحلقة القادمة بعد %d يوم</item>
     </plurals>
+    <string name="cast_role_composer">الملحن</string>
+    <string name="cast_role_cinematographer">مدير التصوير</string>
+    <string name="episode_guest_stars">ضيوف الشرف: %1$s</string>
+    <string name="detail_fact_original_title">العنوان الأصلي: %1$s</string>
+    <string name="detail_fact_budget">الميزانية: %1$s</string>
+    <string name="detail_fact_revenue">الإيرادات: %1$s</string>
+    <string name="detail_fact_votes">أصوات TMDB: %1$s</string>
+    <string name="detail_fact_streaming">متاح على %1$s · JustWatch</string>
 </resources>

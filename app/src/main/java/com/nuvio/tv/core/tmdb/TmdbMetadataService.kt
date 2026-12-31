@@ -604,6 +604,14 @@ class TmdbMetadataService(
                     directorMembers = exposedDirectorMembers,
                     writerMembers = exposedWriterMembers,
                     castMembers = castMembers,
+                    crewMembers = keyCrewMembers(credits?.crew.orEmpty()) { member ->
+                        resolveDisplayLabel(
+                            localized = member.name,
+                            original = member.originalName,
+                            fallbackEnglish = member.id?.let { englishFallbackNames[it] },
+                            preferredLanguage = normalizedLanguage
+                        )
+                    },
                     releaseInfo = releaseInfo,
                     rating = rating,
                     runtimeMinutes = runtime,
@@ -719,7 +727,8 @@ class TmdbMetadataService(
             theatricalReleaseDate = releases.theatrical,
             digitalReleaseDate = releases.digital,
             physicalReleaseDate = releases.physical,
-            nextEpisode = details?.upcomingEpisode()
+            nextEpisode = details?.upcomingEpisode(),
+            watchProviders = selectWatchProviders(details?.watchProviders?.results, preferredRegions(language))
         )
     }
 
@@ -1897,6 +1906,8 @@ data class TmdbEnrichment(
     val directorMembers: List<MetaCastMember>,
     val writerMembers: List<MetaCastMember>,
     val castMembers: List<MetaCastMember>,
+    /** Writer, composer and cinematographer, listed after the cast. */
+    val crewMembers: List<MetaCastMember> = emptyList(),
     val releaseInfo: String?,
     val rating: Double?,
     val runtimeMinutes: Int?,
@@ -1930,6 +1941,29 @@ internal fun tmdbSeasonPosters(seasons: List<TmdbSeasonSummary>?): Map<Int, Stri
         number to "https://image.tmdb.org/t/p/w500$path"
     }.toMap()
 
+private const val MAX_GUEST_STARS = 5
+
+/** One person per role; [MetaCastMember.character] carries the role. */
+internal fun keyCrewMembers(
+    crew: List<TmdbCrewMember>,
+    nameOf: (TmdbCrewMember) -> String?
+): List<MetaCastMember> = listOf(
+    "Writer" to setOf("writer", "screenplay"),
+    "Composer" to setOf("original music composer", "composer"),
+    "Cinematographer" to setOf("director of photography", "cinematography")
+).mapNotNull { (role, jobs) ->
+    crew.firstNotNullOfOrNull { member ->
+        if (member.job?.lowercase(Locale.US) !in jobs) return@firstNotNullOfOrNull null
+        val name = nameOf(member)?.takeIf { it.isNotBlank() } ?: return@firstNotNullOfOrNull null
+        MetaCastMember(
+            name = name,
+            character = role,
+            photo = member.profilePath?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w185$it" },
+            tmdbId = member.id
+        )
+    }
+}
+
 data class TmdbEpisodeEnrichment(
     val title: String?,
     val overview: String?,
@@ -1938,7 +1972,9 @@ data class TmdbEpisodeEnrichment(
     val thumbnail: String?,
     val airDate: String?,
     val runtimeMinutes: Int?,
-    val seasonPoster: String? = null
+    val seasonPoster: String? = null,
+    val episodeType: String? = null,
+    val guestStars: List<String> = emptyList()
 )
 
 enum class TmdbEntityKind(val routeValue: String) {
@@ -2005,7 +2041,11 @@ private fun TmdbEpisode.toEnrichment(seasonPoster: String?): TmdbEpisodeEnrichme
         thumbnail = thumbnail,
         airDate = airDate,
         runtimeMinutes = runtime,
-        seasonPoster = seasonPoster
+        seasonPoster = seasonPoster,
+        episodeType = episodeType,
+        guestStars = guestStars.orEmpty()
+            .mapNotNull { it.name?.takeIf(String::isNotBlank) }
+            .take(MAX_GUEST_STARS)
     )
 }
 

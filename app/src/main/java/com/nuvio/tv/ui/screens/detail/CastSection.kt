@@ -584,6 +584,8 @@ private fun CastMemberItem(
                     character.equals("Creator", ignoreCase = true) -> stringResource(R.string.cast_role_creator)
                     character.equals("Director", ignoreCase = true) -> stringResource(R.string.cast_role_director)
                     character.equals("Writer", ignoreCase = true) -> stringResource(R.string.cast_role_writer)
+                    character.equals("Composer", ignoreCase = true) -> stringResource(R.string.cast_role_composer)
+                    character.equals("Cinematographer", ignoreCase = true) -> stringResource(R.string.cast_role_cinematographer)
                     else -> character
                 }
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))

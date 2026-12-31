@@ -6,4 +6,12 @@
         <item quantity="one">Prochain épisode dans %d jour</item>
         <item quantity="other">Prochain épisode dans %d jours</item>
     </plurals>
+    <string name="cast_role_composer">Compositeur</string>
+    <string name="cast_role_cinematographer">Directeur de la photographie</string>
+    <string name="episode_guest_stars">Invités : %1$s</string>
+    <string name="detail_fact_original_title">Titre original : %1$s</string>
+    <string name="detail_fact_budget">Budget : %1$s</string>
+    <string name="detail_fact_revenue">Recettes : %1$s</string>
+    <string name="detail_fact_votes">Votes TMDB : %1$s</string>
+    <string name="detail_fact_streaming">En streaming sur %1$s · JustWatch</string>
 </resources>

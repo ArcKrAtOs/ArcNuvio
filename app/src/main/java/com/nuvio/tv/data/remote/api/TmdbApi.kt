@@ -567,7 +567,25 @@ data class TmdbDetailsResponse(
     @Json(name = "videos") val videos: TmdbAppendedVideos? = null,
     @Json(name = "recommendations") val recommendations: TmdbRecommendationsResponse? = null,
     @Json(name = "similar") val similar: TmdbRecommendationsResponse? = null,
-    @Json(name = "translations") val translations: TmdbTranslationsResponse? = null
+    @Json(name = "translations") val translations: TmdbTranslationsResponse? = null,
+    @Json(name = "watch/providers") val watchProviders: TmdbWatchProvidersResponse? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbWatchProvidersResponse(
+    @Json(name = "results") val results: Map<String, TmdbRegionProviders>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbRegionProviders(
+    @Json(name = "flatrate") val flatrate: List<TmdbWatchProvider>? = null,
+    @Json(name = "free") val free: List<TmdbWatchProvider>? = null,
+    @Json(name = "ads") val ads: List<TmdbWatchProvider>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbWatchProvider(
+    @Json(name = "provider_name") val providerName: String? = null
 )
 
 /** Appended sections carry no id of their own, unlike [TmdbVideosResponse]. */
@@ -765,7 +783,13 @@ data class TmdbEpisode(
     @Json(name = "runtime") val runtime: Int? = null,
     @Json(name = "season_number") val seasonNumber: Int? = null,
     @Json(name = "episode_type") val episodeType: String? = null,
-    @Json(name = "id") val id: Long? = null
+    @Json(name = "id") val id: Long? = null,
+    @Json(name = "guest_stars") val guestStars: List<TmdbGuestStar>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbGuestStar(
+    @Json(name = "name") val name: String? = null
 )
 
 @JsonClass(generateAdapter = true)

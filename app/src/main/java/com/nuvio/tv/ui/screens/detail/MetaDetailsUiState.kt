@@ -106,6 +106,7 @@ data class MetaDetailsUiState(
     val seasonOverviews: Map<Int, String> = emptyMap(),
     /** TMDB's episode scores, shown only where there is no IMDb rating. */
     val tmdbEpisodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
+    val episodeExtras: Map<Pair<Int, Int>, EpisodeExtra> = emptyMap(),
     val relatedWatchedStatus: Map<String, Boolean> = emptyMap(),
     val episodeImdbRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
     val parentalGuide: List<com.nuvio.tv.data.repository.ParentalGuideEntry> = emptyList(),

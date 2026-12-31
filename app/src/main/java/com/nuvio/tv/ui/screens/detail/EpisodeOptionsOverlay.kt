@@ -186,7 +186,8 @@ internal fun EpisodeOptionsOverlay(
     showWatchedActions: Boolean = true,
     isCurrentlyPlaying: Boolean = false,
     onNavigateEpisode: ((Int) -> Unit)? = null,
-    ratingMedia: TrackingMediaReference? = null
+    ratingMedia: TrackingMediaReference? = null,
+    guestStars: List<String> = emptyList()
 ) {
     val context = LocalContext.current
     val activityDensity = LocalDensity.current
@@ -531,6 +532,16 @@ internal fun EpisodeOptionsOverlay(
                                 }).copy(textDirection = description.contentTextDirection()),
                                 color = mutedTextColor,
                                 maxLines = if (isNoneStyle) 8 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (guestStars.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.episode_guest_stars, guestStars.joinToString(", ")),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mutedTextColor,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

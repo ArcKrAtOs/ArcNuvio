@@ -2,6 +2,7 @@ package com.nuvio.tv.core.tmdb
 
 import com.nuvio.tv.data.remote.api.TmdbDetailsResponse
 import com.nuvio.tv.data.remote.api.TmdbMovieReleaseDateCountry
+import com.nuvio.tv.data.remote.api.TmdbRegionProviders
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -22,7 +23,9 @@ data class TmdbTitleExtras(
     val theatricalReleaseDate: String? = null,
     val digitalReleaseDate: String? = null,
     val physicalReleaseDate: String? = null,
-    val nextEpisode: TmdbUpcomingEpisode? = null
+    val nextEpisode: TmdbUpcomingEpisode? = null,
+    /** Streaming services in the viewer's region. TMDB's data is JustWatch's, which has to be named. */
+    val watchProviders: List<String> = emptyList()
 )
 
 data class TmdbUpcomingEpisode(
@@ -76,3 +79,18 @@ internal fun TmdbDetailsResponse.upcomingEpisode(): TmdbUpcomingEpisode? {
         airDate = airDate
     )
 }
+
+private const val MAX_WATCH_PROVIDERS = 3
+
+/** Services included in a subscription or free, from the first of [regions] that has any. */
+internal fun selectWatchProviders(
+    results: Map<String, TmdbRegionProviders>?,
+    regions: List<String>
+): List<String> = regions.firstNotNullOfOrNull { region ->
+    val offers = results?.get(region) ?: return@firstNotNullOfOrNull null
+    (offers.flatrate.orEmpty() + offers.free.orEmpty() + offers.ads.orEmpty())
+        .mapNotNull { it.providerName?.takeIf(String::isNotBlank) }
+        .distinct()
+        .take(MAX_WATCH_PROVIDERS)
+        .takeIf { it.isNotEmpty() }
+}.orEmpty()
