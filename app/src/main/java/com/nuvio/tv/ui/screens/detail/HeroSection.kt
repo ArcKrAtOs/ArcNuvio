@@ -568,6 +568,7 @@ internal fun HeroContentSection(
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     hideMetaInfoImdb: Boolean = false,
     tmdbRating: Float? = null,
+    tmdbVoteCount: Int? = null,
     showFullReleaseDate: Boolean = true,
     isTrailerPlaying: Boolean = false,
     playButtonFocusRequester: FocusRequester? = null,
@@ -928,7 +929,8 @@ internal fun HeroContentSection(
                             beforeDetails = beforeDetails,
                             hideImdbRating = hideMetaInfoImdb,
                             showFullReleaseDate = showFullReleaseDate && !datesLine,
-                            tmdbRating = tmdbRating
+                            tmdbRating = tmdbRating,
+                            tmdbVoteCount = tmdbVoteCount
                         )
                     }
                     if (datesLine) {
@@ -2014,7 +2016,8 @@ private fun HeroFacts(
     beforeDetails: Boolean,
     hideImdbRating: Boolean,
     showFullReleaseDate: Boolean = true,
-    tmdbRating: Float? = null
+    tmdbRating: Float? = null,
+    tmdbVoteCount: Int? = null
 ) {
     val context = LocalContext.current
     val runtimeText = remember(meta.runtime) { meta.runtime?.let { formatRuntime(it) } }
@@ -2093,7 +2096,12 @@ private fun HeroFacts(
                             modifier = Modifier.size(NuvioTheme.spacing.xl),
                             contentScale = ContentScale.Fit
                         )
-                        HeroFact(remember(tmdb) { com.nuvio.tv.domain.model.scoreText(tmdb ?: 0f, ScoreSource.TMDB) }, style)
+                        HeroFact(
+                            remember(tmdb, tmdbVoteCount) {
+                                tmdbScoreWithVotes(com.nuvio.tv.domain.model.scoreText(tmdb ?: 0f, ScoreSource.TMDB), tmdbVoteCount)
+                            },
+                            style
+                        )
                     }
                     HeroFactKind.LAST -> Row(
                         modifier = arriving.weight(1f, fill = false).goneBelow(style.lineHeight, FACTS_LEAST_END),

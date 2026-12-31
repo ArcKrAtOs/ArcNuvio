@@ -12,6 +12,5 @@
     <string name="detail_fact_original_title">Titre original : %1$s</string>
     <string name="detail_fact_budget">Budget : %1$s</string>
     <string name="detail_fact_revenue">Recettes : %1$s</string>
-    <string name="detail_fact_votes">Votes TMDB : %1$s</string>
     <string name="detail_fact_streaming">En streaming sur %1$s · JustWatch</string>
 </resources>

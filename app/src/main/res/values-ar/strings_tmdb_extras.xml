@@ -16,6 +16,5 @@
     <string name="detail_fact_original_title">العنوان الأصلي: %1$s</string>
     <string name="detail_fact_budget">الميزانية: %1$s</string>
     <string name="detail_fact_revenue">الإيرادات: %1$s</string>
-    <string name="detail_fact_votes">أصوات TMDB: %1$s</string>
     <string name="detail_fact_streaming">متاح على %1$s · JustWatch</string>
 </resources>

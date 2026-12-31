@@ -3330,7 +3330,7 @@ private fun MetaDetailsContent(
         ) {
             // Hero as first item in the lazy column
             item(key = "hero", contentType = "hero") {
-                Box(modifier = Modifier.bringIntoViewResponder(heroNoScrollResponder).drawWithContent {
+                Column(modifier = Modifier.bringIntoViewResponder(heroNoScrollResponder).drawWithContent {
                     drawContent()
                     onHeroDrawn()
                 }) {
@@ -3366,6 +3366,7 @@ private fun MetaDetailsContent(
                         sourceRow = heroSourceRow,
                         hideMetaInfoImdb = !showStandardOverallRatings,
                         tmdbRating = ratings.tmdb.takeIf { showStandardOverallRatings },
+                        tmdbVoteCount = tmdbExtras?.voteCount,
                         showFullReleaseDate = showFullReleaseDate,
                         trailerAvailable = trailerButtonEnabled && !trailerUrl.isNullOrBlank(),
                         onTrailerClick = onTrailerButtonClick,
@@ -3433,6 +3434,7 @@ private fun MetaDetailsContent(
                             !secondaryDemanded && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
                         }
                     )
+                    TitleFactPills(tmdbExtras, meta.name)
                 }
             }
 
@@ -3703,7 +3705,6 @@ private fun MetaDetailsContent(
                                 }
                             ) {
                                 Column {
-                                    TitleFactsText(tmdbExtras, meta.name)
                                     PeopleSectionTabs(
                                         activeTab = activePeopleTab,
                                         tabs = visiblePeopleTabItems,
@@ -3752,8 +3753,6 @@ private fun MetaDetailsContent(
                         }
                         var castSectionHeightPx by remember { mutableIntStateOf(0) }
                         val castSectionHeight = with(LocalDensity.current) { castSectionHeightPx.toDp() }
-
-                        if (!hasVisiblePeopleTabs) TitleFactsText(tmdbExtras, meta.name)
 
                         androidx.compose.runtime.key(visiblePeopleSection) {
                             when (visiblePeopleSection) {
@@ -4630,13 +4629,13 @@ private fun rememberLeftGradientBitmap(
                 w.toFloat(), 0f, w - fadeWidth, 0f,
                 intArrayOf(
                     backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
+                    backgroundColor.copy(alpha = 0.97f).toArgb(),
+                    backgroundColor.copy(alpha = 0.89f).toArgb(),
+                    backgroundColor.copy(alpha = 0.77f).toArgb(),
+                    backgroundColor.copy(alpha = 0.59f).toArgb(),
+                    backgroundColor.copy(alpha = 0.40f).toArgb(),
+                    backgroundColor.copy(alpha = 0.22f).toArgb(),
+                    backgroundColor.copy(alpha = 0.09f).toArgb(),
                     transparent
                 ),
                 floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
@@ -4647,13 +4646,13 @@ private fun rememberLeftGradientBitmap(
                 0f, 0f, fadeWidth, 0f,
                 intArrayOf(
                     backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
+                    backgroundColor.copy(alpha = 0.97f).toArgb(),
+                    backgroundColor.copy(alpha = 0.89f).toArgb(),
+                    backgroundColor.copy(alpha = 0.77f).toArgb(),
+                    backgroundColor.copy(alpha = 0.59f).toArgb(),
+                    backgroundColor.copy(alpha = 0.40f).toArgb(),
+                    backgroundColor.copy(alpha = 0.22f).toArgb(),
+                    backgroundColor.copy(alpha = 0.09f).toArgb(),
                     transparent
                 ),
                 floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
