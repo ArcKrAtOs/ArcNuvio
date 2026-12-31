@@ -1,6 +1,7 @@
 <!-- Notes for the next release: one "- " bullet per change. Replace the old bullets each time. -->
-- **Finale badges:** mid-season, season and series finales are marked on episode cards.
-- **Title details:** tagline, original title, budget, revenue and TMDB vote count on the details page.
-- **Where to stream:** streaming services for your region (data from JustWatch).
-- **Cast and crew:** writer, composer and cinematographer in the cast row, and guest stars in the episode options.
-- **Fewer spoilers and repeats:** no ratings on episodes that have not aired, and no season description that only repeats the show's.
+- **Skip marks:** mark the intro and ending of a season yourself, from the Episodes panel in the player. Marks stay on this device and only show the Skip button.
+- **Skip intro:** a lookup that returns nothing is tried once more.
+- **Backdrops and matching:** backdrops without text are preferred, and the IMDb id comes with the TMDB details.
+- **Watch providers:** now off by default; turn them on in TMDB settings (data from JustWatch).
+- **Title facts:** a new switch in TMDB settings.
+- **About:** diagnostics for the online sources, and settings for low-end TVs.

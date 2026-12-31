@@ -2505,7 +2505,14 @@ class MetaDetailsViewModel @Inject constructor(
             _uiState.update { it.copy(tmdbRating = enrichment.rating.toFloat()) }
         }
 
-        _uiState.update { it.copy(tmdbExtras = enrichment?.extras?.takeIf { settings.useDetails }) }
+        val shownExtras = enrichment?.extras?.takeIf { settings.useDetails }
+            ?.shownWith(settings.showTitleFacts, settings.showWatchProviders)
+        _uiState.update { it.copy(tmdbExtras = shownExtras) }
+
+        // The details request already names the IMDb id: keep it so later matching asks TMDB nothing.
+        enrichment?.extras?.imdbId?.let { imdbId ->
+            tmdbId.toIntOrNull()?.let { tmdbService.preCacheMapping(imdbId, it, tmdbContentType.toApiString()) }
+        }
 
         if (enrichment?.collectionId != null) {
             loadCollectionAsync(enrichment.collectionId, enrichment.collectionName, settings)
@@ -4383,6 +4390,10 @@ class MetaDetailsViewModel @Inject constructor(
 /** Lays a TMDB enrichment over the add-on's meta, as the settings allow. Pure, so a cached enrichment can be shown at once. */
 internal fun mergeEnrichment(meta: Meta, enrichment: TmdbEnrichment, settings: TmdbSettings, isSeries: Boolean): Meta {
     var updated = meta
+
+    if (updated.imdbId.isNullOrBlank()) {
+        enrichment.extras?.imdbId?.let { updated = updated.copy(imdbId = it) }
+    }
 
     if (settings.useArtwork) {
         updated = updated.copy(

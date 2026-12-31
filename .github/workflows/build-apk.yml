@@ -26,7 +26,7 @@ jobs:
 
           # Curated MONuvio PRs are already merged cleanly in git.
           # Add future NuvioMedia/NuvioTV PR numbers here if desired.
-          PRS=(5466 5463 5446 5479 5394)
+          PRS=(5466 5463 5446 5479)
           applied=""
           skipped=""
           applied_file="/tmp/applied-prs.txt"
@@ -185,6 +185,19 @@ jobs:
           # A public address, not a secret. Without it the app turns IntroDB off.
           sed -i -E '/^[[:space:]]*INTRODB_API_URL[[:space:]]*=/d' local.properties
           printf '\nINTRODB_API_URL=https://api.introdb.app/\n' >> local.properties
+
+      - name: Check required build properties
+        run: |
+          # An empty value silently disables a feature, so stop the build instead. Names only, never values.
+          missing=""
+          for name in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY INTRODB_API_URL TRAKT_CLIENT_ID \
+            SIMKL_CLIENT_ID MDBLIST_CLIENT_ID IMDB_RATINGS_API_BASE_URL TMDB_API_KEY; do
+            grep -qE "^${name}=.+" local.properties || missing="${missing} ${name}"
+          done
+          if [ -n "${missing}" ]; then
+            echo "::error::Empty or missing in local.properties:${missing}"
+            exit 1
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v5

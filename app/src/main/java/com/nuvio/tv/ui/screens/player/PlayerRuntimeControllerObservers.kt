@@ -789,6 +789,7 @@ private fun PlayerRuntimeController.loadCloudLibraryResumeProgress(): WatchProgr
 internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int?, episode: Int?) {
     if (!skipIntroEnabled) return
     if (id.isNullOrBlank()) return
+    loadUserSkipMarks()
 
     // Prefer videoId over contentId — videoId carries the season/episode-specific ID
     val requestedVideoId = currentVideoId
@@ -798,15 +799,11 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         val key = "movie:$id:$effectiveId"
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
-        scope.launch {
-            val fetchedIntervals = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getMovieSkipIntervals(id, effectiveId)
-            } ?: emptyList()
-            if (skipIntroEnabled && skipIntroFetchedKey == key && currentVideoId == requestedVideoId && contentId == id) {
-                providerSkipIntervals = fetchedIntervals
-                recomputeMergedSkipIntervals()
-            }
-        }
+        launchSkipIntervalFetch(
+            key = key,
+            stillCurrent = { currentVideoId == requestedVideoId && contentId == id },
+            fetch = { skipIntroRepository.getMovieSkipIntervals(id, effectiveId) }
+        )
         return
     }
 
@@ -824,15 +821,11 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
         val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
-            val fetchedIntervals = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getSkipIntervalsForMal(malId, malEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
-            } ?: emptyList()
-            if (skipIntroEnabled && skipIntroFetchedKey == key && currentVideoId == requestedVideoId) {
-                providerSkipIntervals = fetchedIntervals
-                recomputeMergedSkipIntervals()
-            }
-        }
+        launchSkipIntervalFetch(
+            key = key,
+            stillCurrent = { currentVideoId == requestedVideoId },
+            fetch = { skipIntroRepository.getSkipIntervalsForMal(malId, malEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode) }
+        )
         return
     }
 
@@ -845,15 +838,11 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
         val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
-            val fetchedIntervals = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, kitsuEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
-            } ?: emptyList()
-            if (skipIntroEnabled && skipIntroFetchedKey == key && currentVideoId == requestedVideoId) {
-                providerSkipIntervals = fetchedIntervals
-                recomputeMergedSkipIntervals()
-            }
-        }
+        launchSkipIntervalFetch(
+            key = key,
+            stillCurrent = { currentVideoId == requestedVideoId },
+            fetch = { skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, kitsuEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode) }
+        )
         return
     }
 
@@ -864,14 +853,12 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
     if (skipIntroFetchedKey == key) return
     skipIntroFetchedKey = key
 
-    scope.launch {
-        val fetchT0 = android.os.SystemClock.elapsedRealtime()
-        val fetchedIntervals = withTimeoutOrNull(15_000L) {
-            skipIntroRepository.getSkipIntervals(imdbId, season, episode)
-        } ?: emptyList()
-        if (!skipIntroEnabled || skipIntroFetchedKey != key || currentVideoId != requestedVideoId) return@launch
-        providerSkipIntervals = fetchedIntervals
-        recomputeMergedSkipIntervals()
+    val fetchT0 = android.os.SystemClock.elapsedRealtime()
+    launchSkipIntervalFetch(
+        key = key,
+        stillCurrent = { currentVideoId == requestedVideoId },
+        fetch = { skipIntroRepository.getSkipIntervals(imdbId, season, episode) }
+    ) {
         // SkipIntroRepository logs only its no-data path, and at DEBUG, so
         // without this line a late next-episode card cannot be told apart:
         // intervals returned but no outro among them, no data at all, or the
@@ -894,11 +881,43 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
     }
 }
 
+private const val SKIP_INTERVAL_RETRY_DELAY_MS = 10_000L
+
+/**
+ * Fetches the intervals for [key], trying once more if nothing came back: a timeout or a provider
+ * error looks the same as "no data" here, and the repository only caches the latter, so asking again
+ * costs no request when there is really nothing. A still empty result releases [key] for a later try.
+ */
+private fun PlayerRuntimeController.launchSkipIntervalFetch(
+    key: String,
+    stillCurrent: () -> Boolean,
+    fetch: suspend () -> List<SkipInterval>,
+    onApplied: () -> Unit = {}
+) {
+    fun wanted() = skipIntroEnabled && skipIntroFetchedKey == key && stillCurrent()
+    scope.launch {
+        var found = withTimeoutOrNull(15_000L) { fetch() }.orEmpty()
+        if (found.isEmpty()) {
+            delay(SKIP_INTERVAL_RETRY_DELAY_MS)
+            if (!wanted()) return@launch
+            found = withTimeoutOrNull(15_000L) { fetch() }.orEmpty()
+        }
+        // The episode, stream or setting changed while this was in flight.
+        if (!wanted()) return@launch
+        if (found.isEmpty()) skipIntroFetchedKey = null
+        providerSkipIntervals = found
+        recomputeMergedSkipIntervals()
+        onApplied()
+    }
+}
+
 /** Server markers first, then chapter titles and the skip providers per segment. */
 internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
     val isMovie = contentType.equals("movie", ignoreCase = true)
     val others = mergeSkipIntervals(providerSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
-    skipIntervals = mergeServerSkipIntervals(serverSkipIntervals, others)
+    val userIntervals = userSkipMarks?.takeIf { skipIntroEnabled }
+        ?.toSkipIntervals(currentPlaybackDurationMs() / 1000.0).orEmpty()
+    skipIntervals = applyUserSkipMarks(mergeServerSkipIntervals(serverSkipIntervals, others), userIntervals)
 }
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {

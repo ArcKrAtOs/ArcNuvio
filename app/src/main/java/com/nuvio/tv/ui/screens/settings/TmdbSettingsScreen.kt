@@ -260,6 +260,20 @@ fun TmdbSettingsContent(
                                 )
                             }
                         )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.tmdb_title_facts_title),
+                            subtitle = stringResource(R.string.tmdb_title_facts_subtitle),
+                            checked = uiState.showTitleFacts,
+                            enabled = uiState.enabled && uiState.useDetails,
+                            onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleTitleFacts(!uiState.showTitleFacts)) }
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.tmdb_watch_providers_title),
+                            subtitle = stringResource(R.string.tmdb_watch_providers_subtitle),
+                            checked = uiState.showWatchProviders,
+                            enabled = uiState.enabled && uiState.useDetails,
+                            onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleWatchProviders(!uiState.showWatchProviders)) }
+                        )
                     }
                 }
 
@@ -350,7 +364,8 @@ fun TmdbSettingsContent(
 private fun tmdbFillsInLabel(now: TmdbSettingsUiState): String {
     val parts = listOf(
         now.useArtwork, now.useBasicInfo, now.useDetails, now.useCredits, now.useProductions, now.useNetworks, now.useEpisodes,
-        now.useTrailers || !AppFeaturePolicy.inAppTrailerPlaybackEnabled, now.useMoreLikeThis, now.useCollections
+        now.useTrailers || !AppFeaturePolicy.inAppTrailerPlaybackEnabled, now.useMoreLikeThis, now.useCollections,
+        now.showTitleFacts
     )
     return when {
         parts.all { it } -> stringResource(R.string.settings_fold_everything)

@@ -69,6 +69,8 @@ class TmdbSettingsViewModel @Inject constructor(
             is TmdbSettingsEvent.ToggleTrailers -> update { dataStore.setUseTrailers(event.enabled) }
             is TmdbSettingsEvent.ToggleMoreLikeThis -> update { dataStore.setUseMoreLikeThis(event.enabled) }
             is TmdbSettingsEvent.ToggleCollections -> update { dataStore.setUseCollections(event.enabled) }
+            is TmdbSettingsEvent.ToggleTitleFacts -> update { dataStore.setShowTitleFacts(event.enabled) }
+            is TmdbSettingsEvent.ToggleWatchProviders -> update { dataStore.setShowWatchProviders(event.enabled) }
         }
     }
 
@@ -94,7 +96,9 @@ data class TmdbSettingsUiState(
     val useSeasonPosters: Boolean = false,
     val useTrailers: Boolean = true,
     val useMoreLikeThis: Boolean = true,
-    val useCollections: Boolean = true
+    val useCollections: Boolean = true,
+    val showTitleFacts: Boolean = true,
+    val showWatchProviders: Boolean = false
 ) {
     fun fromSettings(settings: TmdbSettings): TmdbSettingsUiState = copy(
         enabled = settings.enabled,
@@ -113,7 +117,9 @@ data class TmdbSettingsUiState(
         useSeasonPosters = settings.useSeasonPosters,
         useTrailers = settings.useTrailers,
         useMoreLikeThis = settings.useMoreLikeThis,
-        useCollections = settings.useCollections
+        useCollections = settings.useCollections,
+        showTitleFacts = settings.showTitleFacts,
+        showWatchProviders = settings.showWatchProviders
     )
 }
 
@@ -135,4 +141,6 @@ sealed class TmdbSettingsEvent {
     data class ToggleTrailers(val enabled: Boolean) : TmdbSettingsEvent()
     data class ToggleMoreLikeThis(val enabled: Boolean) : TmdbSettingsEvent()
     data class ToggleCollections(val enabled: Boolean) : TmdbSettingsEvent()
+    data class ToggleTitleFacts(val enabled: Boolean) : TmdbSettingsEvent()
+    data class ToggleWatchProviders(val enabled: Boolean) : TmdbSettingsEvent()
 }

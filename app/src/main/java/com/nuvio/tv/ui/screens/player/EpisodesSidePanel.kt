@@ -115,7 +115,8 @@ internal fun EpisodesSidePanel(
     onEpisodeSelected: (Video) -> Unit,
     onEpisodeManualPlay: (Video) -> Unit,
     onStreamSelected: (Stream) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMarkSkipSegments: (() -> Unit)? = null
 ) {
     LaunchedEffect(
         uiState.showEpisodeStreams
@@ -150,11 +151,20 @@ internal fun EpisodesSidePanel(
                         color = NuvioTheme.colors.TextPrimary
                     )
 
-                    DialogButton(
-                        text = stringResource(R.string.episodes_panel_close),
-                        onClick = onClose,
-                        isPrimary = false
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                        if (onMarkSkipSegments != null && !uiState.showEpisodeStreams) {
+                            DialogButton(
+                                text = stringResource(R.string.skip_marks_button),
+                                onClick = onMarkSkipSegments,
+                                isPrimary = false
+                            )
+                        }
+                        DialogButton(
+                            text = stringResource(R.string.episodes_panel_close),
+                            onClick = onClose,
+                            isPrimary = false
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))

@@ -616,6 +616,8 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     updateMpvTracksOnTick()
                     updateMpvChaptersOnTick()
                     recomputeChapterSkipIntervalsIfNeeded()
+                   recomputeUserSkipMarksIfNeeded()
+                    recomputeUserSkipMarksIfNeeded()
                     updateActiveSkipInterval(pos)
                     if (!_playbackTimeline.value.isLive) {
                         evaluatePostPlayOverlayVisibility(
@@ -727,6 +729,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                 sampleAutoSpeedup(player, pos)
                 recordExoSample(player, pos)
                 recomputeChapterSkipIntervalsIfNeeded()
+                recomputeUserSkipMarksIfNeeded()
                 updateActiveSkipInterval(pos)
                 if (!_playbackTimeline.value.isLive) {
                     evaluatePostPlayOverlayVisibility(

@@ -135,7 +135,8 @@ internal enum class SettingsFold(
     TMDB_FILLS_IN(R.string.settings_fold_tmdb, R.string.settings_fold_tmdb_sub, null, setOf(
         R.string.tmdb_artwork_title, R.string.tmdb_basic_info_title, R.string.tmdb_details_title, R.string.tmdb_credits_title,
         R.string.tmdb_productions_title, R.string.tmdb_networks_title, R.string.tmdb_episodes_title, R.string.tmdb_season_posters_title,
-        R.string.tmdb_trailers_title, R.string.tmdb_more_like_this_title, R.string.tmdb_collections_title
+        R.string.tmdb_trailers_title, R.string.tmdb_more_like_this_title, R.string.tmdb_collections_title,
+        R.string.tmdb_title_facts_title, R.string.tmdb_watch_providers_title
     )),
     WHEN_IDLE(R.string.settings_fold_idle, R.string.settings_fold_idle_sub, null, setOf(
         R.string.ambient_mode_title, R.string.ambient_mode_timeout, R.string.ambient_mode_catalogs,
