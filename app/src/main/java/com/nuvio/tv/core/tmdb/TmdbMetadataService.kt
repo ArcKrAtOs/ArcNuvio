@@ -249,7 +249,10 @@ class TmdbMetadataService(
                     ?: englishText.firstNotNullOfOrNull { it.tagline?.takeIf(String::isNotBlank) }
                 val images = details?.images
                 onHeroReady?.invoke(TmdbHeroContent(
-                    backdrop = buildImageUrl(details?.backdropPath, TmdbImageSizes.backdrop),
+                    backdrop = buildImageUrl(
+                        selectTextlessBackdrop(images?.backdrops.orEmpty(), details?.backdropPath),
+                        TmdbImageSizes.backdrop
+                    ),
                     logo = buildImageUrl(images?.logos?.let {
                         selectBestLocalizedImagePath(it, logoLanguage)
                     }, "original"),
@@ -425,7 +428,10 @@ class TmdbMetadataService(
                     }
                 val poster = buildImageUrl(details?.posterPath, size = "w500")
                 val seasonPosters = tmdbSeasonPosters(details?.seasons)
-                val backdrop = buildImageUrl(details?.backdropPath, size = TmdbImageSizes.backdrop)
+                val backdrop = buildImageUrl(
+                    selectTextlessBackdrop(images?.backdrops.orEmpty(), details?.backdropPath),
+                    size = TmdbImageSizes.backdrop
+                )
 
                 val collectionId = details?.belongsToCollection?.id
                 val collectionName = details?.belongsToCollection?.name
@@ -717,6 +723,7 @@ class TmdbMetadataService(
     ): TmdbTitleExtras {
         val releases = selectReleaseDates(details?.releaseDates?.results.orEmpty(), preferredRegions(language))
         return TmdbTitleExtras(
+            imdbId = details?.externalIds?.imdbId?.takeIf { it.startsWith("tt") },
             originalTitle = originalTitle,
             tagline = tagline,
             voteCount = details?.voteCount?.takeIf { it > 0 },
