@@ -1563,7 +1563,7 @@
     <string name="still_watching_title">Ви ще дивитесь?</string>
     <string name="still_watching_continue">Дивитися</string>
     <string name="still_watching_exit">Вийти</string>
-    <string name="still_watching_countdown">Зупинка через %1$d</string>
+    <string name="still_watching_countdown">Зупинка через %1$s</string>
     <string name="still_watching_setting_title">Ви ще дивитесь?</string>
     <string name="still_watching_setting_sub">Запитувати після кількох поспіль епізодів.</string>
     <string name="still_watching_threshold_title">Поріг епізодів</string>

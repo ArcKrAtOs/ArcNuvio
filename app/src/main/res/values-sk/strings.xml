@@ -1516,7 +1516,7 @@
     <string name="still_watching_title">Stále sledujete?</string>
     <string name="still_watching_continue">Prehrať</string>
     <string name="still_watching_exit">Ukončiť</string>
-    <string name="still_watching_countdown">Zastavenie o %1$d</string>
+    <string name="still_watching_countdown">Zastavenie o %1$s</string>
     <string name="still_watching_setting_title">Stále sledujete?</string>
     <string name="still_watching_setting_sub">Zobraziť výzvu po po sebe idúcich automaticky prehratých epizódach.</string>
     <string name="still_watching_threshold_title">Prah epizód</string>

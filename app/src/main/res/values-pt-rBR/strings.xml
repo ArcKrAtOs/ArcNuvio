@@ -2059,7 +2059,7 @@
     <string name="still_watching_title">Você ainda está assistindo?</string>
     <string name="still_watching_continue">Reproduzir</string>
     <string name="still_watching_exit">Sair</string>
-    <string name="still_watching_countdown">Parando em %1$d</string>
+    <string name="still_watching_countdown">Parando em %1$s</string>
     <string name="still_watching_setting_title">Você ainda está assistindo?</string>
     <string name="still_watching_setting_sub">Aviso após episódios auto-reproduzidos seguidos</string>
     <string name="still_watching_threshold_title">Limite de episódios</string>

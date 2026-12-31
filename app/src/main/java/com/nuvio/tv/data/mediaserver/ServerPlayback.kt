@@ -402,6 +402,12 @@ class ServerPlayback internal constructor(
         playback.onSnapshot(positionMs, isPlaying, isLoading)
     }
 
+    /** Stops and reports [positionMs] instead of the last position seen. */
+    fun stopAt(url: String?, positionMs: Long) {
+        url?.let { synchronized(lock) { active[it] } }?.lastPositionMs = positionMs
+        stop(url)
+    }
+
     fun stop(url: String?) {
         val playback = url?.let { key ->
             synchronized(lock) {

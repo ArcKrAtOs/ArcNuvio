@@ -1931,7 +1931,7 @@
     <string name="still_watching_title">هل ما زلت تشاهد؟</string>
     <string name="still_watching_continue">تشغيل</string>
     <string name="still_watching_exit">خروج</string>
-    <string name="still_watching_countdown">سيتوقف التشغيل خلال %1$d ثوانٍ</string>
+    <string name="still_watching_countdown">سيتوقف التشغيل خلال %1$s</string>
     <string name="still_watching_setting_title">تنبيه الخمول</string>
     <string name="still_watching_setting_sub">يُعرض التنبيه بعد تشغيل عدة حلقات متتالية تلقائيًا.</string>
     <string name="still_watching_threshold_title">عدد الحلقات المتتالية</string>

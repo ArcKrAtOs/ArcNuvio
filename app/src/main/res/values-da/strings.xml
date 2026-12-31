@@ -1568,7 +1568,7 @@
     <string name="still_watching_title">Ser du stadig?</string>
     <string name="still_watching_continue">Afspil</string>
     <string name="still_watching_exit">Afslut</string>
-    <string name="still_watching_countdown">Stopper om %1$d</string>
+    <string name="still_watching_countdown">Stopper om %1$s</string>
     <string name="still_watching_setting_title">Ser du stadig?</string>
     <string name="still_watching_setting_sub">Spørg efter automatisk afspillede episoder i træk.</string>
     <string name="still_watching_threshold_title">Episodegrænse</string>

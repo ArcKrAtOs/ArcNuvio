@@ -1977,7 +1977,7 @@
   <string name="still_watching_title">Παρακολουθείτε ακόμα;</string>
   <string name="still_watching_continue">Αναπαραγωγή</string>
   <string name="still_watching_exit">Έξοδος</string>
-  <string name="still_watching_countdown">Διακοπή σε %1$d</string>
+  <string name="still_watching_countdown">Διακοπή σε %1$s</string>
   <string name="still_watching_setting_title">Παρακολουθείτε ακόμα;</string>
   <string name="still_watching_setting_sub">Ερώτηση μετά από διαδοχικά αυτόματα αναπαραχθέντα επεισόδια.</string>
   <string name="still_watching_threshold_title">Όριο επεισοδίων</string>

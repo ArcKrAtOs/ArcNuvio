@@ -2035,7 +2035,7 @@
     <string name="still_watching_title">Все още ли гледате?</string>
     <string name="still_watching_continue">Пускане</string>
     <string name="still_watching_exit">Изход</string>
-    <string name="still_watching_countdown">Спира след %1$d</string>
+    <string name="still_watching_countdown">Спира след %1$s</string>
     <string name="still_watching_setting_title">Все още ли гледаш?</string>
     <string name="still_watching_setting_sub">Подкана след последователни автоматично възпроизведени епизоди.</string>
     <string name="still_watching_threshold_title">Праг на епизоди</string>

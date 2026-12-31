@@ -2400,7 +2400,7 @@
     <string name="still_watching_title">Вы ещё смотрите?</string>
     <string name="still_watching_continue">Смотреть</string>
     <string name="still_watching_exit">Выйти</string>
-    <string name="still_watching_countdown">Остановка через %1$d</string>
+    <string name="still_watching_countdown">Остановка через %1$s</string>
     <string name="still_watching_setting_title">Вы ещё смотрите?</string>
     <string name="still_watching_setting_sub">Спрашивать после нескольких подряд идущих эпизодов.</string>
     <string name="still_watching_threshold_title">Порог эпизодов</string>

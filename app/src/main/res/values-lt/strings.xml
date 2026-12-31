@@ -2256,7 +2256,7 @@
     <string name="still_watching_title">Ar vis dar žiūrite?</string>
     <string name="still_watching_continue">Paleisti</string>
     <string name="still_watching_exit">Išeiti</string>
-    <string name="still_watching_countdown">Bus sustabdyta po %1$d</string>
+    <string name="still_watching_countdown">Bus sustabdyta po %1$s</string>
     <string name="still_watching_setting_title">Ar vis dar žiūrite?</string>
     <string name="still_watching_setting_sub">Klausti po kelių iš eilės automatiškai paleistų serijų.</string>
     <string name="still_watching_threshold_title">Serijų riba</string>

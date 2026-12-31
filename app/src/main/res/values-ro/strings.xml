@@ -2118,7 +2118,7 @@
     <string name="still_watching_title">Încă vizionezi?</string>
     <string name="still_watching_continue">Redă</string>
     <string name="still_watching_exit">Ieși</string>
-    <string name="still_watching_countdown">Se oprește în %1$d</string>
+    <string name="still_watching_countdown">Se oprește în %1$s</string>
     <string name="still_watching_setting_title">Încă vizionezi?</string>
     <string name="still_watching_setting_sub">Întreabă după mai multe episoade redate automat consecutiv.</string>
     <string name="still_watching_threshold_title">Prag de episoade</string>

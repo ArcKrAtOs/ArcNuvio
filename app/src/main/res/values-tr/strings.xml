@@ -2074,7 +2074,7 @@
     <string name="still_watching_title">Hâlâ izliyor musun?</string>
     <string name="still_watching_continue">Oynat</string>
     <string name="still_watching_exit">Çık</string>
-    <string name="still_watching_countdown">%1$d saniye içinde duruyor</string>
+    <string name="still_watching_countdown">%1$s içinde duruyor</string>
     <string name="still_watching_setting_title">Hâlâ izliyor musun?</string>
     <string name="still_watching_setting_sub">Art arda otomatik oynatılan bölümlerden sonra sor.</string>
     <string name="still_watching_threshold_title">Bölüm Eşiği</string>

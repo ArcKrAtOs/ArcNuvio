@@ -1477,7 +1477,7 @@
     <string name="still_watching_title">Tittar du fortfarande?</string>
     <string name="still_watching_continue">Spela upp</string>
     <string name="still_watching_exit">Avsluta</string>
-    <string name="still_watching_countdown">Stoppar om %1$d</string>
+    <string name="still_watching_countdown">Stoppar om %1$s</string>
     <string name="still_watching_setting_title">Tittar du fortfarande?</string>
     <string name="still_watching_setting_sub">Fråga när flera avsnitt i rad har spelats upp automatiskt.</string>
     <string name="still_watching_threshold_title">Antal avsnitt</string>

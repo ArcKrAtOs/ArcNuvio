@@ -2148,7 +2148,7 @@
     <string name="still_watching_title">עדיין איתנו?</string>
     <string name="still_watching_continue">להמשיך לצפות</string>
     <string name="still_watching_exit">לא, תודה</string>
-    <string name="still_watching_countdown">ייעצר בעוד %1$d</string>
+    <string name="still_watching_countdown">ייעצר בעוד %1$s</string>
     <string name="still_watching_setting_title">עדיין צופה?</string>
     <string name="still_watching_setting_sub">הצגת שאלה לאחר פרקים עוקבים שהופעלו אוטומטית.</string>
     <string name="still_watching_threshold_title">סף פרקים</string>

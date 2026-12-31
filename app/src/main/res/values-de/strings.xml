@@ -1365,7 +1365,7 @@
     <string name="still_watching_title">Schaust du noch?</string>
     <string name="still_watching_continue">Abspielen</string>
     <string name="still_watching_exit">Beenden</string>
-    <string name="still_watching_countdown">Stoppe in %1$d</string>
+    <string name="still_watching_countdown">Stoppe in %1$s</string>
     <string name="still_watching_setting_title">Schaust du noch?</string>
     <string name="still_watching_setting_sub">Nach X Autoplay-Folgen stoppen.</string>
     <string name="still_watching_threshold_title">Folgen Schwellwert</string>

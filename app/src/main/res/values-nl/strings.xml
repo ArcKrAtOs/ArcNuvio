@@ -2153,7 +2153,7 @@
     <string name="still_watching_title">Ben je er nog?</string>
     <string name="still_watching_continue">Afspelen</string>
     <string name="still_watching_exit">Afsluiten</string>
-    <string name="still_watching_countdown">Stopt over %1$d</string>
+    <string name="still_watching_countdown">Stopt over %1$s</string>
     <string name="still_watching_setting_title">Ben je er nog?</string>
     <string name="still_watching_setting_sub">Vraag dit na een aantal automatisch afgespeelde afleveringen op rij.</string>
     <string name="still_watching_threshold_title">Drempel voor afleveringen</string>

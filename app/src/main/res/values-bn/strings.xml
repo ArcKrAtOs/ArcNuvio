@@ -1896,7 +1896,7 @@
     <string name="still_watching_title">আপনি কি এখনও দেখছেন?</string>
     <string name="still_watching_continue">প্লে</string>
     <string name="still_watching_exit">প্রস্থান</string>
-    <string name="still_watching_countdown">%1$d-এ বন্ধ হচ্ছে</string>
+    <string name="still_watching_countdown">%1$s-এ বন্ধ হচ্ছে</string>
     <string name="still_watching_setting_title">আপনি কি এখনও দেখছেন?</string>
     <string name="still_watching_setting_sub">পরপর স্বয়ংক্রিয়-প্লে হওয়া এপিসোডগুলোর পর প্রম্পট করুন।</string>
     <string name="still_watching_threshold_title">এপিসোড থ্রেশোল্ড</string>

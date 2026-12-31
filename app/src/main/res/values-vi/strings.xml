@@ -2154,7 +2154,7 @@
     <string name="still_watching_title">Bạn vẫn đang xem chứ?</string>
     <string name="still_watching_continue">Phát</string>
     <string name="still_watching_exit">Thoát</string>
-    <string name="still_watching_countdown">Dừng lại sau %1$d</string>
+    <string name="still_watching_countdown">Dừng lại sau %1$s</string>
     <string name="still_watching_setting_title">Bạn vẫn đang xem chứ?</string>
     <string name="still_watching_setting_sub">Nhắc nhở sau khi các tập tự động phát liên tiếp.</string>
     <string name="still_watching_threshold_title">Ngưỡng tập phim</string>

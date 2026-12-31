@@ -2147,7 +2147,7 @@
     <string name="still_watching_title">¿Sigues viendo?</string>
     <string name="still_watching_continue">Reproducir</string>
     <string name="still_watching_exit">Salir</string>
-    <string name="still_watching_countdown">Deteniendo en %1$d</string>
+    <string name="still_watching_countdown">Deteniendo en %1$s</string>
     <string name="still_watching_setting_title">¿Sigues viendo?</string>
     <string name="still_watching_setting_sub">Mostrar aviso después de varios episodios reproducidos automáticamente.</string>
     <string name="still_watching_threshold_title">Límite de episodios</string>
