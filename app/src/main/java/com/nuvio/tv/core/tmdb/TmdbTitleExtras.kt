@@ -17,6 +17,8 @@ private const val RELEASE_TYPE_PHYSICAL = 5
 data class TmdbTitleExtras(
     val imdbId: String? = null,
     val originalTitle: String? = null,
+    /** ISO-639-1 code of the language the title was made in. */
+    val originalLanguage: String? = null,
     val tagline: String? = null,
     val voteCount: Int? = null,
     val ageRating: String? = null,

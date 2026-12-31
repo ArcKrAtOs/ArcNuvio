@@ -725,6 +725,7 @@ class TmdbMetadataService(
         return TmdbTitleExtras(
             imdbId = details?.externalIds?.imdbId?.takeIf { it.startsWith("tt") },
             originalTitle = originalTitle,
+            originalLanguage = details?.originalLanguage?.takeIf { it.isNotBlank() },
             tagline = tagline,
             voteCount = details?.voteCount?.takeIf { it > 0 },
             ageRating = ageRating,
