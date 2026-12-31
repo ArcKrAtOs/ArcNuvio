@@ -366,6 +366,7 @@ fun PlayerScreen(
     val playPauseFocusRequester = remember { FocusRequester() }
     val progressBarFocusRequester = remember { FocusRequester() }
     val episodesFocusRequester = remember { FocusRequester() }
+    var skipMarksDialogOpen by remember { mutableStateOf(false) }
     val streamsFocusRequester = remember { FocusRequester() }
     val sourceStreamsFocusRequester = remember { FocusRequester() }
     val skipIntroFocusRequester = remember { FocusRequester() }
@@ -3068,9 +3069,28 @@ fun PlayerScreen(
                             viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it, manualSelection = true))
                         },
                         onStreamSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeStreamSelected(it)) },
-                        modifier = Modifier.align(Alignment.CenterEnd)
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        onMarkSkipSegments = if (viewModel.controller.canMarkSkipSegments()) {
+                            { skipMarksDialogOpen = true }
+                        } else {
+                            null
+                        }
                     )
                 }
+            }
+
+            // The mark is the moment the episodes panel was opened, not the moment of the last click in it.
+            val skipMarksPositionMs = remember(uiState.showEpisodesPanel) {
+                viewModel.controller.currentPlaybackPositionMs() ?: 0L
+            }
+            if (skipMarksDialogOpen) {
+                SkipMarksDialog(
+                    marks = viewModel.controller.userSkipMarks ?: UserSkipMarks(),
+                    positionMs = skipMarksPositionMs,
+                    durationMs = viewModel.controller.currentPlaybackDurationMs(),
+                    onSave = viewModel.controller::saveUserSkipMarks,
+                    onDismiss = { skipMarksDialogOpen = false }
+                )
             }
 
             AnimatedVisibility(

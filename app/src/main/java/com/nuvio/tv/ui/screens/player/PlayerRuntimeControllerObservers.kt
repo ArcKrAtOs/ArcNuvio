@@ -789,6 +789,7 @@ private fun PlayerRuntimeController.loadCloudLibraryResumeProgress(): WatchProgr
 internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int?, episode: Int?) {
     if (!skipIntroEnabled) return
     if (id.isNullOrBlank()) return
+    loadUserSkipMarks()
 
     // Prefer videoId over contentId — videoId carries the season/episode-specific ID
     val requestedVideoId = currentVideoId
@@ -914,7 +915,9 @@ private fun PlayerRuntimeController.launchSkipIntervalFetch(
 internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
     val isMovie = contentType.equals("movie", ignoreCase = true)
     val others = mergeSkipIntervals(providerSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
-    skipIntervals = mergeServerSkipIntervals(serverSkipIntervals, others)
+    val userIntervals = userSkipMarks?.takeIf { skipIntroEnabled }
+        ?.toSkipIntervals(currentPlaybackDurationMs() / 1000.0).orEmpty()
+    skipIntervals = applyUserSkipMarks(mergeServerSkipIntervals(serverSkipIntervals, others), userIntervals)
 }
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {
