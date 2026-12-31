@@ -180,6 +180,12 @@ jobs:
               f.write(code)
           EOF
 
+      - name: Set IntroDB address
+        run: |
+          # A public address, not a secret. Without it the app turns IntroDB off.
+          sed -i -E '/^[[:space:]]*INTRODB_API_URL[[:space:]]*=/d' local.properties
+          printf '\nINTRODB_API_URL=https://api.introdb.app/\n' >> local.properties
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
