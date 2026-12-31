@@ -2497,7 +2497,7 @@
     <string name="sponsors_error_api_http">Błąd API sponsorów: %1$d</string>
     <string name="sponsors_error_load">Nie można załadować sponsorów.</string>
     <string name="still_watching_continue">Odtwarzaj</string>
-    <string name="still_watching_countdown">Zatrzymanie za %1$d</string>
+    <string name="still_watching_countdown">Zatrzymanie za %1$s</string>
     <string name="still_watching_exit">Wyjdź</string>
     <string name="still_watching_setting_sub">Pytaj po kolejnych automatycznie odtworzonych odcinkach.</string>
     <string name="still_watching_setting_title">Czy nadal oglądasz?</string>

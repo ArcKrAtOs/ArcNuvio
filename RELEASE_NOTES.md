@@ -1,4 +1,4 @@
 <!-- Notes for the next release: one "- " bullet per change. Replace the old bullets each time. -->
-- **Details page:** tagline, original title, budget, revenue and streaming services (JustWatch) now sit in pills below the top section.
-- **TMDB score:** shows how many votes it is based on.
-- **Readability:** a slightly stronger shade behind the text on the left.
+- **Still watching:** the prompt now waits 30 minutes, and an episode is not marked watched until you answer.
+- **Forced subtitles:** more names are recognised, such as FRC and Forzati.
+- **Trackers:** a late credits marker no longer raises the point at which something counts as watched.

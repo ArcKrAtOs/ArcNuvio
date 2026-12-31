@@ -1325,7 +1325,7 @@
     <string name="still_watching_title">இன்னும் பார்க்கிறீர்களா?</string>
     <string name="still_watching_continue">இயக்கு</string>
     <string name="still_watching_exit">வெளியேறு</string>
-    <string name="still_watching_countdown">%1$d இல் நிறுத்தப்படும்</string>
+    <string name="still_watching_countdown">%1$s இல் நிறுத்தப்படும்</string>
     <string name="still_watching_setting_title">இன்னும் பார்க்கிறீர்களா?</string>
     <string name="still_watching_setting_sub">தொடர்ச்சியான தானியங்கி இயக்க எபிசோடுகளுக்குப் பிறகு கேட்கும்.</string>
     <string name="still_watching_threshold_title">எபிசோடு வரம்பு</string>

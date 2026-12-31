@@ -1660,7 +1660,7 @@
     <string name="still_watching_title">Stále sledujete?</string>
     <string name="still_watching_continue">Přehrát</string>
     <string name="still_watching_exit">Ukončit</string>
-    <string name="still_watching_countdown">Zastavení za %1$d</string>
+    <string name="still_watching_countdown">Zastavení za %1$s</string>
     <string name="still_watching_setting_title">Stále sledujete?</string>
     <string name="still_watching_setting_sub">Zeptat se po sobě jdoucích automaticky přehraných epizodách.</string>
     <string name="still_watching_threshold_title">Práh počtu epizod</string>

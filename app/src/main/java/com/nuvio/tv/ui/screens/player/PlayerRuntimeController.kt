@@ -732,6 +732,8 @@ class PlayerRuntimeController(
     internal var debridResolveJob: Job? = null
     internal var serverReplacePrepareRunning = false
     internal var stillWatchingPromptJob: Job? = null
+    internal var stillWatchingAnsweredVideoId: String? = null
+    internal var stillWatchingTimedOut: Boolean = false
     internal var startupLoadingReportJob: Job? = null
     internal var sourceStreamsJob: Job? = null
     internal var sourcePrefetchJob: Job? = null

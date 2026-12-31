@@ -321,7 +321,10 @@ private fun StillWatchingBody(
             if (mode.countdownSec != null) {
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
                 NextEpisodeStatusLine(
-                    text = stringResource(R.string.still_watching_countdown, mode.countdownSec),
+                    text = stringResource(
+                        R.string.still_watching_countdown,
+                        android.text.format.DateUtils.formatElapsedTime(mode.countdownSec.toLong())
+                    ),
                 )
             }
         }

@@ -2128,7 +2128,7 @@
     <string name="still_watching_title">Vous regardez toujours&#160;?</string>
     <string name="still_watching_continue">Regarder</string>
     <string name="still_watching_exit">Quitter</string>
-    <string name="still_watching_countdown">Arrêt dans %1$d</string>
+    <string name="still_watching_countdown">Arrêt dans %1$s</string>
     <string name="still_watching_setting_title">Vous regardez toujours&#160;?</string>
     <string name="still_watching_setting_sub">Demander une confirmation après plusieurs épisodes lus automatiquement à la suite.</string>
     <string name="still_watching_threshold_title">Seuil d’épisodes</string>

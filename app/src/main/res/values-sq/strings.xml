@@ -1666,7 +1666,7 @@
     <string name="still_watching_title">A je ende duke shikuar?</string>
     <string name="still_watching_continue">Luaj</string>
     <string name="still_watching_exit">Dil</string>
-    <string name="still_watching_countdown">Duke u ndalur pas %1$d</string>
+    <string name="still_watching_countdown">Duke u ndalur pas %1$s</string>
     <string name="still_watching_setting_title">A je ende duke shikuar?</string>
     <string name="still_watching_setting_sub">Pyet pas episodeve të njëpasnjëshme të luajtura automatikisht.</string>
     <string name="still_watching_threshold_title">Pragu i episodeve</string>

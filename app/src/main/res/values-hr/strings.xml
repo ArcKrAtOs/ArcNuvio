@@ -2149,7 +2149,7 @@
     <string name="still_watching_title">Još uvijek gledaš?</string>
     <string name="still_watching_continue">Reproduciraj</string>
     <string name="still_watching_exit">Izađi</string>
-    <string name="still_watching_countdown">Zaustavljanje za %1$d</string>
+    <string name="still_watching_countdown">Zaustavljanje za %1$s</string>
     <string name="still_watching_setting_title">Još uvijek gledaš?</string>
     <string name="still_watching_setting_sub">Pitaj nakon uzastopnih automatski reproduciranih epizoda.</string>
     <string name="still_watching_threshold_title">Prag epizoda</string>

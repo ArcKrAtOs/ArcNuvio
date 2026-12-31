@@ -2270,7 +2270,7 @@
     <string name="still_watching_title">Apakah Anda masih menonton?</string>
     <string name="still_watching_continue">Putar</string>
     <string name="still_watching_exit">Keluar</string>
-    <string name="still_watching_countdown">Berhenti dalam %1$d</string>
+    <string name="still_watching_countdown">Berhenti dalam %1$s</string>
     <string name="still_watching_setting_title">Apakah Anda Masih Menonton?</string>
     <string name="still_watching_setting_sub">Prompt setelah episode yang diputar otomatis berturut-turut.</string>
     <string name="still_watching_threshold_title">Ambang Batas Episode</string>

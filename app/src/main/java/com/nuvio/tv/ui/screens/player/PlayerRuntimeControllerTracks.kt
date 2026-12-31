@@ -151,12 +151,6 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                     if (isSelected) selectedSubtitleIndex = subtitleTracks.size
 
                     val hasForcedFlag = (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0
-                    val trackTexts = listOfNotNull(format.label, format.language, format.id)
-                    val nameHintForced = trackTexts.any { it.contains("forced", ignoreCase = true) }
-                    val isSongsAndSigns = trackTexts.any {
-                        it.contains("songs", ignoreCase = true) && it.contains("sign", ignoreCase = true)
-                    }
-
                     subtitleTracks.add(
                         TrackInfo(
                             index = subtitleTracks.size,
@@ -164,7 +158,7 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                             language = format.language,
                             trackId = format.id,
                             codec = subtitleCodecName(format),
-                            isForced = hasForcedFlag || nameHintForced || isSongsAndSigns,
+                            isForced = PlayerSubtitleUtils.isForcedTrack(format.label, format.language, format.id, hasForcedFlag),
                             isSdh = SubtitleSdh.isBuiltIn(format.roleFlags, format.label),
                             isSelected = isSelected
                         )
@@ -1571,14 +1565,10 @@ internal fun selectedAudioLanguageTarget(track: TrackInfo): String? {
     }?.code
 }
 
-/** Same "forced" text hint the file's own tracks use, read from the add-on's id, address, name and label. */
-internal fun addonSubtitleIsForced(subtitle: Subtitle): Boolean {
-    return listOfNotNull(subtitle.id, subtitle.url, subtitle.addonName, subtitle.label).any {
-        FORCED_WORD.containsMatchIn(it)
-    }
-}
-
-private val FORCED_WORD = Regex("(?i)(?<!\\p{L})forced(?!\\p{L})")
+/** Same "forced" name hints the file's own tracks use, read from the add-on's id, address, name and label. */
+internal fun addonSubtitleIsForced(subtitle: Subtitle): Boolean =
+    listOfNotNull(subtitle.id, subtitle.url, subtitle.addonName).any(PlayerSubtitleUtils::nameIndicatesForced) ||
+        subtitle.label?.let(PlayerSubtitleUtils::labelIndicatesForced) == true
 
 private fun addonSubtitleMatchesLanguage(subtitle: Subtitle, target: String): Boolean {
     if (PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target)) return true
@@ -1767,7 +1757,10 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         val isPrimarySatisfied = primaryTarget != null && currentSelectedLang != null &&
             PlayerSubtitleUtils.matchesLanguageCode(currentSelectedLang, primaryTarget)
         val hasBetterAddonMatch = !isPrimarySatisfied && primaryTarget != null &&
-            state.addonSubtitles.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, primaryTarget) }
+            state.addonSubtitles.any {
+                (!state.subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(it)) &&
+                    PlayerSubtitleUtils.matchesLanguageCode(it.lang, primaryTarget)
+            }
         val addonFirstSwitch = state.subtitleStyle.preferAddonSubtitles &&
             state.selectedAddonSubtitle == null && state.selectedSubtitleTrackIndex >= 0 &&
             AddonSubtitlesFirst.pick(state.addonSubtitles.filterNot(::addonSubtitleIsForced), preferredTargets,
@@ -1847,7 +1840,8 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         if (matchedTargetPosition > 0 && addonSubtitlesLoaded) {
             val primaryAddonMatch = targets.take(matchedTargetPosition).firstNotNullOfOrNull { higherTarget ->
                 orderedAddonSubtitles.firstOrNull { subtitle ->
-                    PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, higherTarget)
+                    (!useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
+                        PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, higherTarget)
                 }
             }
             if (primaryAddonMatch != null) {

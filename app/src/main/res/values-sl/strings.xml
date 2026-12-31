@@ -1297,7 +1297,7 @@
 	<string name="still_watching_title">Ali še gledate?</string>
     <string name="still_watching_continue">Predvajaj</string>
     <string name="still_watching_exit">Izhod</string>
-    <string name="still_watching_countdown">Zaustavitev čez: %1$d</string>
+    <string name="still_watching_countdown">Zaustavitev čez: %1$s</string>
     <string name="still_watching_setting_title">Ali še gledate?</string>
     <string name="still_watching_setting_sub">Prikaži opozorilo po zaporedoma samodejno predvajanih epizodah.</string>
     <string name="still_watching_threshold_title">Prag epizod</string>

@@ -1929,7 +1929,7 @@
     <string name="still_watching_title">您还在观看吗？</string>
     <string name="still_watching_continue">播放</string>
     <string name="still_watching_exit">退出</string>
-    <string name="still_watching_countdown">将在 %1$d 后停止</string>
+    <string name="still_watching_countdown">将在 %1$s 后停止</string>
     <string name="still_watching_setting_title">您还在观看吗？</string>
     <string name="still_watching_setting_sub">在连续自动播放多集之后提示。</string>
     <string name="still_watching_threshold_title">剧集阈值</string>

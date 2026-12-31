@@ -1599,7 +1599,7 @@
     <string name="still_watching_title">まだ視聴中ですか？</string>
     <string name="still_watching_continue">再生</string>
     <string name="still_watching_exit">終了</string>
-    <string name="still_watching_countdown">%1$dで停止</string>
+    <string name="still_watching_countdown">%1$sで停止</string>
     <string name="still_watching_setting_title">まだ視聴中ですか？</string>
     <string name="still_watching_setting_sub">連続自動再生エピソード後にプロンプトを表示します。</string>
     <string name="still_watching_threshold_title">エピソードしきい値</string>

@@ -2069,7 +2069,7 @@
     <string name="still_watching_title">Még nézed?</string>
     <string name="still_watching_continue">Lejátszás</string>
     <string name="still_watching_exit">Kilépés</string>
-    <string name="still_watching_countdown">Leállítás %1$d mp múlva</string>
+    <string name="still_watching_countdown">Leállítás %1$s múlva</string>
     <string name="still_watching_setting_title">Nézed még?</string>
     <string name="still_watching_setting_sub">Rákérdez, ha egymás után több epizód indult el automatikusan.</string>
     <string name="still_watching_threshold_title">Epizód küszöb</string>
