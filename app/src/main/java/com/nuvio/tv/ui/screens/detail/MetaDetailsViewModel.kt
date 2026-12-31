@@ -1374,6 +1374,7 @@ class MetaDetailsViewModel @Inject constructor(
                     collectionImdbIds = emptyMap(),
                     tmdbExtras = null,
                     seasonOverviews = emptyMap(),
+                    episodeExtras = emptyMap(),
                     tmdbEpisodeRatings = emptyMap(),
                     comments = emptyList(),
                     commentsCurrentPage = 0,
@@ -2559,6 +2560,7 @@ class MetaDetailsViewModel @Inject constructor(
                     seasonOverviews = episodeMap.takeIf { settings.useEpisodes }.orEmpty()
                         .mapNotNull { (key, episode) -> episode.seasonOverview?.let { key.first to it } }
                         .toMap(),
+                    episodeExtras = episodeExtrasOf(episodeMap.takeIf { settings.useEpisodes }.orEmpty()),
                     tmdbEpisodeRatings = episodeMap.takeIf { settings.useEpisodes }.orEmpty()
                         .mapNotNull { (key, episode) -> episode.voteAverage?.let { key to it } }
                         .toMap()
@@ -4414,6 +4416,7 @@ internal fun mergeEnrichment(meta: Meta, enrichment: TmdbEnrichment, settings: T
             addAll(enrichment.directorMembers)
             addAll(enrichment.writerMembers)
             addAll(enrichment.castMembers)
+            addAll(enrichment.crewMembers)
         }
             .filter { it.name.isNotBlank() }
             .distinctBy { it.tmdbId ?: (it.name.lowercase() + "|" + (it.character ?: "")) }

@@ -1330,6 +1330,8 @@ fun MetaDetailsScreen(
                     nextEpisodeToAir = uiState.tmdbExtras?.nextEpisode,
                     seasonOverviews = uiState.seasonOverviews,
                     tmdbEpisodeRatings = uiState.tmdbEpisodeRatings,
+                    episodeExtras = uiState.episodeExtras,
+                    tmdbExtras = uiState.tmdbExtras,
                     relatedWatchedStatus = uiState.relatedWatchedStatus,
                     episodeImdbRatings = uiState.episodeImdbRatings,
                     isEpisodeRatingsLoading = uiState.isEpisodeRatingsLoading,
@@ -1704,6 +1706,8 @@ private fun MetaDetailsContent(
     nextEpisodeToAir: com.nuvio.tv.core.tmdb.TmdbUpcomingEpisode? = null,
     seasonOverviews: Map<Int, String> = emptyMap(),
     tmdbEpisodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
+    episodeExtras: Map<Pair<Int, Int>, EpisodeExtra> = emptyMap(),
+    tmdbExtras: com.nuvio.tv.core.tmdb.TmdbTitleExtras? = null,
     relatedWatchedStatus: Map<String, Boolean> = emptyMap(),
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
     isEpisodeRatingsLoading: Boolean,
@@ -2589,7 +2593,9 @@ private fun MetaDetailsContent(
     val hasMoreLikeThisSection = moreLikeThis.isNotEmpty()
     val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { it.playbackKey != null } }
     val showEpisodeImdbRatings = detailImdbRatingsVisibility.showEpisodeRatings
+    val unairedEpisodes = remember(meta.videos) { unairedEpisodeKeys(meta.videos) }
     val visibleEpisodeImdbRatings = remember(
+        unairedEpisodes,
         secondaryReady,
         episodeImdbRatings,
         detailImdbRatingsVisibility,
@@ -2597,6 +2603,7 @@ private fun MetaDetailsContent(
         watchedEpisodes
     ) {
         if (!secondaryReady) emptyMap() else episodeImdbRatings.filterKeys { episodeKey ->
+            if (episodeKey in unairedEpisodes) return@filterKeys false
             val isWatched = episodeProgressMap[episodeKey]?.isCompleted() == true ||
                 watchedEpisodes.contains(episodeKey)
             detailImdbRatingsVisibility.showEpisodeRating(isWatched)
@@ -2604,6 +2611,7 @@ private fun MetaDetailsContent(
     }
     // Held back while IMDb ratings load, so a TMDB score never flashes before the IMDb one.
     val visibleTmdbEpisodeRatings = remember(
+        unairedEpisodes,
         secondaryReady,
         isEpisodeRatingsLoading,
         tmdbEpisodeRatings,
@@ -2612,6 +2620,7 @@ private fun MetaDetailsContent(
         watchedEpisodes
     ) {
         if (!secondaryReady || isEpisodeRatingsLoading) emptyMap() else tmdbEpisodeRatings.filterKeys { episodeKey ->
+            if (episodeKey in unairedEpisodes) return@filterKeys false
             val isWatched = episodeProgressMap[episodeKey]?.isCompleted() == true ||
                 watchedEpisodes.contains(episodeKey)
             detailImdbRatingsVisibility.showEpisodeRating(isWatched)
@@ -3470,7 +3479,7 @@ private fun MetaDetailsContent(
                                 )
                                 SeasonInfoText(
                                     nextEpisode = nextEpisodeToAir,
-                                    overview = seasonOverviews[selectedSeason]
+                                    overview = seasonOverviewToShow(seasonOverviews[selectedSeason], meta.description)
                                 )
                             }
                             }
@@ -3523,6 +3532,7 @@ private fun MetaDetailsContent(
                                 episodeProgressMap = episodeProgressMap,
                                 episodeRatings = visibleEpisodeImdbRatings,
                                 tmdbEpisodeRatings = visibleTmdbEpisodeRatings,
+                                episodeExtras = episodeExtras,
                                 watchedEpisodes = watchedEpisodes,
                                 rewatchedEpisodes = rewatchEpisodes,
                                 episodeWatchedPendingKeys = episodeWatchedPendingKeys,
@@ -3692,34 +3702,37 @@ private fun MetaDetailsContent(
                                     }
                                 }
                             ) {
-                                PeopleSectionTabs(
-                                    activeTab = activePeopleTab,
-                                    tabs = visiblePeopleTabItems,
-                                    tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
-                                    upFocusRequester = aboveCastFocusRequester,
-                                    contentFocusRequester = when (activePeopleTab) {
-                                        PeopleSectionTab.CAST -> castSectionFocusRequester
-                                        PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
-                                        PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
-                                        PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
-                                        PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
-                                    },
-                                    onTabFocused = { tab ->
-                                        peopleTabInteracted = true
-                                        val lockedTab = when (pendingRestoreType) {
-                                            RestoreTarget.MORE_LIKE_THIS -> PeopleSectionTab.MORE_LIKE_THIS
-                                            RestoreTarget.COLLECTION -> {
-                                                if (shouldSplitCollection) null else PeopleSectionTab.COLLECTION
+                                Column {
+                                    TitleFactsText(tmdbExtras, meta.name)
+                                    PeopleSectionTabs(
+                                        activeTab = activePeopleTab,
+                                        tabs = visiblePeopleTabItems,
+                                        tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
+                                        upFocusRequester = aboveCastFocusRequester,
+                                        contentFocusRequester = when (activePeopleTab) {
+                                            PeopleSectionTab.CAST -> castSectionFocusRequester
+                                            PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
+                                            PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
+                                            PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
+                                            PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
+                                        },
+                                        onTabFocused = { tab ->
+                                            peopleTabInteracted = true
+                                            val lockedTab = when (pendingRestoreType) {
+                                                RestoreTarget.MORE_LIKE_THIS -> PeopleSectionTab.MORE_LIKE_THIS
+                                                RestoreTarget.COLLECTION -> {
+                                                    if (shouldSplitCollection) null else PeopleSectionTab.COLLECTION
+                                                }
+                                                RestoreTarget.CAST_MEMBER -> PeopleSectionTab.CAST
+                                                RestoreTarget.COMPANY_OR_NETWORK -> activePeopleTab
+                                                else -> null
                                             }
-                                            RestoreTarget.CAST_MEMBER -> PeopleSectionTab.CAST
-                                            RestoreTarget.COMPANY_OR_NETWORK -> activePeopleTab
-                                            else -> null
+                                            if (lockedTab == null || tab == lockedTab) {
+                                                activePeopleTab = tab
+                                            }
                                         }
-                                        if (lockedTab == null || tab == lockedTab) {
-                                            activePeopleTab = tab
-                                        }
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
                     }
@@ -3739,6 +3752,8 @@ private fun MetaDetailsContent(
                         }
                         var castSectionHeightPx by remember { mutableIntStateOf(0) }
                         val castSectionHeight = with(LocalDensity.current) { castSectionHeightPx.toDp() }
+
+                        if (!hasVisiblePeopleTabs) TitleFactsText(tmdbExtras, meta.name)
 
                         androidx.compose.runtime.key(visiblePeopleSection) {
                             when (visiblePeopleSection) {

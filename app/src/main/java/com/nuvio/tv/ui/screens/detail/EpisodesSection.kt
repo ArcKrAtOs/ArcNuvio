@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.calendar.CalendarEpisodeLabel
 import com.nuvio.tv.ui.v2.components.GlassRole
 import com.nuvio.tv.ui.v2.components.arcSurfaceColor
 import com.nuvio.tv.ui.v2.components.nuvioGlass
@@ -551,6 +552,7 @@ fun EpisodesRow(
     episodeProgressMap: Map<Pair<Int, Int>, com.nuvio.tv.domain.model.WatchProgress> = emptyMap(),
     episodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
     tmdbEpisodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
+    episodeExtras: Map<Pair<Int, Int>, EpisodeExtra> = emptyMap(),
     watchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     episodeWatchedPendingKeys: Set<String> = emptySet(),
@@ -772,6 +774,7 @@ fun EpisodesRow(
                     watchProgress = progress,
                     imdbRating = imdbRating,
                     tmdbRating = seasonEp?.let { tmdbEpisodeRatings[it] },
+                    finaleLabel = seasonEp?.let { episodeExtras[it]?.label } ?: CalendarEpisodeLabel.NONE,
                     isMarkedWatched = isMarkedWatched,
                     isMarkedRewatched = isMarkedRewatched,
                     blurUnwatched = blurUnwatchedEpisodes,
@@ -883,7 +886,10 @@ fun EpisodesRow(
                 onMarkPreviousEpisodesWatched(selectedEpisode)
                 optionsEpisode = null
             },
-            ratingMedia = ratingMedia(selectedEpisode)
+            ratingMedia = ratingMedia(selectedEpisode),
+            guestStars = selectedEpisode.season?.let { season ->
+                selectedEpisode.episode?.let { episode -> episodeExtras[season to episode]?.guestStars }
+            }.orEmpty()
         )
     }
 }
@@ -895,6 +901,7 @@ private fun EpisodeCard(
     watchProgress: com.nuvio.tv.domain.model.WatchProgress? = null,
     imdbRating: Double? = null,
     tmdbRating: Double? = null,
+    finaleLabel: CalendarEpisodeLabel = CalendarEpisodeLabel.NONE,
     isMarkedWatched: Boolean = false,
     isMarkedRewatched: Boolean = false,
     blurUnwatched: Boolean = false,
@@ -923,6 +930,12 @@ private fun EpisodeCard(
     val tmdbRatingLabel = remember(imdbRating, tmdbRating) {
         tmdbRating?.takeIf { it > 0.0 && ratingLabel == null }
             ?.let { "TMDB " + String.format(Locale.US, "%.1f", it) }
+    }
+    val finaleText = when (finaleLabel) {
+        CalendarEpisodeLabel.MID_SEASON_FINALE -> stringResource(R.string.calendar_label_mid_season_finale)
+        CalendarEpisodeLabel.SEASON_FINALE -> stringResource(R.string.calendar_label_season_finale)
+        CalendarEpisodeLabel.SERIES_FINALE -> stringResource(R.string.calendar_label_series_finale)
+        else -> null
     }
     val description = remember(episode.overview) { episode.overview?.trim().orEmpty() }
     val isWatched = remember(watchProgress, isMarkedWatched) { watchProgress?.isCompleted() == true || isMarkedWatched }
@@ -1119,7 +1132,7 @@ private fun EpisodeCard(
             Text(listOfNotNull(episode.episode?.toString(), episode.title.localizeEpisodeTitle(context)).joinToString(". "),
                 style = typography.bodyMedium, color = textPrimary, minLines = 2, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 3.dp, end = 3.dp))
-            Text(listOfNotNull(runtimeLabel, ratingLabel?.let { "★ $it" } ?: tmdbRatingLabel, formattedDate.takeIf(String::isNotBlank)).joinToString(" · "),
+            Text(listOfNotNull(finaleText, runtimeLabel, ratingLabel?.let { "★ $it" } ?: tmdbRatingLabel, formattedDate.takeIf(String::isNotBlank)).joinToString(" · "),
                 style = typography.labelSmall, color = textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 3.dp, end = 3.dp, bottom = 6.dp))
         }
@@ -1232,6 +1245,8 @@ private fun EpisodeCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                finaleText?.let { Text(text = it, style = metaLabelStyle, maxLines = 1) }
 
                 if (runtimeLabel != null || ratingLabel != null || tmdbRatingLabel != null || formattedDate.isNotBlank()) {
                     Row(
