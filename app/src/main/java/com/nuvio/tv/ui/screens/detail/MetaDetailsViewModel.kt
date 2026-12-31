@@ -2505,7 +2505,9 @@ class MetaDetailsViewModel @Inject constructor(
             _uiState.update { it.copy(tmdbRating = enrichment.rating.toFloat()) }
         }
 
-        _uiState.update { it.copy(tmdbExtras = enrichment?.extras?.takeIf { settings.useDetails }) }
+        val shownExtras = enrichment?.extras?.takeIf { settings.useDetails }
+            ?.shownWith(settings.showTitleFacts, settings.showWatchProviders)
+        _uiState.update { it.copy(tmdbExtras = shownExtras) }
 
         // The details request already names the IMDb id: keep it so later matching asks TMDB nothing.
         enrichment?.extras?.imdbId?.let { imdbId ->

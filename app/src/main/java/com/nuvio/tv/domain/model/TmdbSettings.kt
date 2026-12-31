@@ -30,5 +30,8 @@ data class TmdbSettings(
     // Group: Recommendations (more like this)
     val useMoreLikeThis: Boolean = true,
     // Group: Collections
-    val useCollections: Boolean = true
+    val useCollections: Boolean = true,
+    // Tagline, original title, votes, budget and revenue on the details page
+    val showTitleFacts: Boolean = true,
+    val showWatchProviders: Boolean = false
 )

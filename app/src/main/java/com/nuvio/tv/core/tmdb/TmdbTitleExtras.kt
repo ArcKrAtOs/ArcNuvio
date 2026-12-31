@@ -28,7 +28,17 @@ data class TmdbTitleExtras(
     val nextEpisode: TmdbUpcomingEpisode? = null,
     /** Streaming services in the viewer's region. TMDB's data is JustWatch's, which has to be named. */
     val watchProviders: List<String> = emptyList()
-)
+) {
+    /** The details page's view of these facts, as the viewer's two switches allow. */
+    fun shownWith(titleFacts: Boolean, providers: Boolean): TmdbTitleExtras {
+        val shown = if (providers) this else copy(watchProviders = emptyList())
+        return if (titleFacts) {
+            shown
+        } else {
+            shown.copy(originalTitle = null, tagline = null, voteCount = null, budget = null, revenue = null)
+        }
+    }
+}
 
 data class TmdbUpcomingEpisode(
     val season: Int,
