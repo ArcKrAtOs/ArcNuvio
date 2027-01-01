@@ -16,7 +16,7 @@
   <a href="#support-and-contact"><b>Support</b></a>
 </p>
 
-**ArcNuvio** is a custom build based on [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (by `ysosrs123`) and [NuvioTV](https://github.com/NuvioMedia/NuvioTV), adding **Usenet Live Monitor**, the **Modern Player HUD**, curated upstream fixes/features from MONuvio, and side-by-side installation (`com.nuvio.tv.arcnuvio`) with automatic in-app updates from this repository.
+**ArcNuvio** is a custom build based on [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (by `ysosrs123`) and [NuvioTV](https://github.com/NuvioMedia/NuvioTV), adding **Usenet Live Monitor**, the **Modern Player HUD**, curated upstream fixes/features from MONuvio, and side-by-side installation (`com.nuvio.tv.arcnuvio`) with automatic in-app updates from this repository. Releases carry the Nuvio Arc version they build on (currently **1.2.0-arc.10.2**), followed by an ArcNuvio revision number.
 
 ArcNuvio is a media player. It doesn't host, provide or link to any content. You add your own sources, and you're responsible for making sure you're allowed to play what you add. See the [disclaimer](#disclaimer).
 
@@ -107,7 +107,7 @@ Meet Scout, your personal film curator. It's on for everyone and doesn't need an
 <table>
 <tr><td colspan="1" valign="top"><b>Watch party</b><br>No account needed, surround left alone, plus cross-play with Nuvio app users (experimental).</td><td colspan="1" valign="top"><b>Watch party friends</b> <img src="docs/readme/arc-mark.png" height="15" alt="Only in Arc"><br>Add a friend once and invite them later without a code, with over 140 avatars.</td><td colspan="1" valign="top"><b>Calendar</b> <img src="docs/readme/arc-mark.png" height="15" alt="Only in Arc"><br>Next episodes, film dates and new-episode reminders, in your own time zone.</td></tr>
 <tr><td colspan="1" valign="top"><b>Coming up on Home</b><br>A row of new and upcoming episodes and films from your Calendar.</td><td colspan="1" valign="top"><b>Episodes left</b> <img src="docs/readme/arc-mark.png" height="15" alt="Only in Arc"><br>Show cards in Continue watching can show how many aired episodes are left.</td><td colspan="1" valign="top"><b>Parental guide</b> <img src="docs/readme/arc-mark.png" height="15" alt="Only in Arc"><br>IMDb's guide on the details page, above Cast, worst first.</td></tr>
-<tr><td colspan="1" valign="top"><b>Backup and restore</b><br>Save your profiles and settings to a file and bring them back after a wipe or on a new box. Passwords are only included with a PIN.</td><td colspan="1" valign="top"><b>Report a problem</b><br>Tell me what went wrong from inside Arc. You see exactly what will be sent before anything goes, with your private details taken out first.</td><td colspan="1" valign="top"><b>Record a problem</b> <img src="docs/readme/arc-mark.png" height="15" alt="Only in Arc"><br>For faults that come and go: up to 30 minutes of playback numbers, never the sound or picture, with a mark at each moment it goes wrong.</td></tr>
+<tr><td colspan="3" valign="top"><b>Backup and restore</b><br>Save your profiles and settings to a file and bring them back after a wipe or on a new box. Passwords are only included with a PIN.</td></tr>
 </table>
 
 <p><img src="docs/readme/head-look.svg" width="100%" alt="Look and Home"></p>
@@ -134,13 +134,11 @@ The details, more screenshots and what's been removed are on the **[full feature
 
 ## Support and contact
 
-Nuvio Arc is a one-person hobby, with no Discord and no support team.
+ArcNuvio is a one-person hobby build, with no Discord and no support team.
 
-**The best way to report a problem is from inside Arc.** Press Report in the player, or on the loading and error screens, or open Report a problem in Settings. You see exactly what will be sent before you press Send, links, keys and addresses are taken out first, and you get a short code for your report. For faults that come and go, Record a problem keeps up to 30 minutes of playback numbers while you mark the moments it goes wrong. You can send ideas the same way. Reports go to a private inbox for this project, never to the official team.
+**To report a problem or send an idea,** open an [Issue](https://github.com/ArcKrAtOs/ArcNuvio/issues) with your box, the version (Settings > About) and the kind of source and format you were playing (for example 4K Dolby Vision from a media server), or chat with other users at [r/NuvioForks](https://www.reddit.com/r/NuvioForks/). No promises on replies or fixes.
 
-Can't use that, or want to talk it through? Open an [Issue](https://github.com/ysosrs123/NuvioTV-Fork/issues) with your box, the Arc version (Settings > About) and the kind of source and format you were playing (for example 4K Dolby Vision from a media server), or chat with other users at [r/NuvioForks](https://www.reddit.com/r/NuvioForks/). No promises on replies or fixes.
-
-Nuvio Arc is not affiliated with or endorsed by the NuvioTV project. **Please don't report problems from this build to the official Nuvio GitHub or Discord.** They can't help with changes they didn't make.
+ArcNuvio is not affiliated with or endorsed by the NuvioTV project or the author of Nuvio Arc. **Please don't report problems from this build to the official Nuvio GitHub or Discord, or to Nuvio Arc.** They can't help with changes they didn't make.
 
 ## Supporting Nuvio
 
@@ -166,7 +164,7 @@ Nuvio Arc is completely free, and I don't take donations. It's built on Nuvio, s
 
 This is a modified version of [NuvioTV](https://github.com/NuvioMedia/NuvioTV), changed by ysosrs123
 from July 2026 onwards. Every change is in this repository's history on top of the official release
-it builds on (currently 1.1.0). It is licensed under the
+it builds on (currently 1.2.0-beta.10, through Nuvio Arc 1.2.0-arc.10.2). It is licensed under the
 [GNU General Public License v3.0](./LICENSE), the same as NuvioTV. All upstream copyright notices,
 licence headers and author attributions are kept. Full credit to the NuvioTV maintainers and contributors.
 
