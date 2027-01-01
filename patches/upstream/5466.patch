@@ -1,0 +1,68 @@
+From 4a719d9e039380e53d60b8d740a1211a97cf1873 Mon Sep 17 00:00:00 2001
+From: skoruppa <skoruppa@gmail.com>
+Date: Sat, 26 Dec 2026 21:47:49 +0100
+Subject: [PATCH] fix(autosync): align sparse subtitles to exact cue starts
+
+---
+ .../player/autosync/AutoSyncTimelineRetime.kt | 30 +++++++++++--------
+ .../AutoSyncReliabilityAndEdgeCasesTest.kt    |  1 +
+ 2 files changed, 18 insertions(+), 13 deletions(-)
+
+diff --git a/app/src/main/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncTimelineRetime.kt b/app/src/main/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncTimelineRetime.kt
+index 90f7cf6210..e3ce2b70f5 100644
+--- a/app/src/main/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncTimelineRetime.kt
++++ b/app/src/main/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncTimelineRetime.kt
+@@ -686,21 +686,25 @@ internal object AutoSyncTimelineRetimer {
+         }
+         validationMs += elapsedMs(validationMark)
+         reportTimings(if (delayOnly != null) "delay-only" else "activity")
+-        return if (finalized.confident && delayOnly != null) {
+-            val refinedOffsetMs = refineValidatedDelayOffset(
+-                reference = reference,
+-                target = target,
+-                groups = finalized.groups,
+-                currentOffsetMs = delayOnly.offsetMs,
+-            )
+-            finalized.withValidatedDelayOnlyCues(
+-                reference = reference,
+-                target = target,
+-                offsetMs = refinedOffsetMs,
++        if (!finalized.confident) return finalized
++        val sparseAtUnitScale = finalized.alignmentScale == 1.0 && canTrySparseTarget(reference, target)
++        if (delayOnly == null && !sparseAtUnitScale) return finalized
++        val refinedOffsetMs = refineValidatedDelayOffset(
++            reference = reference,
++            target = target,
++            groups = finalized.groups,
++            currentOffsetMs = delayOnly?.offsetMs ?: finalized.alignmentInterceptMs,
++        )
++        if (delayOnly == null) {
++            val agreement = startAgreement(
++                referenceActivity.starts,
++                targetActivity.starts,
++                1.0,
++                refinedOffsetMs.roundToLong(),
+             )
+-        } else {
+-            finalized
++            if (agreement != 1.0) return finalized
+         }
++        return finalized.withValidatedDelayOnlyCues(reference, target, refinedOffsetMs)
+     }
+ 
+     private fun finalizeDiscoveredResult(
+diff --git a/app/src/test/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncReliabilityAndEdgeCasesTest.kt b/app/src/test/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncReliabilityAndEdgeCasesTest.kt
+index d23f9c7235..1576c03159 100644
+--- a/app/src/test/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncReliabilityAndEdgeCasesTest.kt
++++ b/app/src/test/java/com/nuvio/tv/ui/screens/player/autosync/AutoSyncReliabilityAndEdgeCasesTest.kt
+@@ -347,6 +347,7 @@ class AutoSyncReliabilityAndEdgeCasesTest {
+             val resolved = AutomaticSubtitleSync.findTimelineRetime(mkvUrl, srtUrl, emptyMap(), preferredLanguage = "en")!!
+             assertTrue(resolved.timeline.confident)
+             assertTrue(abs(resolved.timeline.alignmentInterceptMs + 6_150.0) <= 30.0)
++            assertEquals(unflagged.map { it.startTimeMs }, resolved.timeline.cues.map { it.startTimeMs })
+         }
+     }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,41 @@
+From c2ce0a6dc5d683fd9640527dfc850aaf2def545e Mon Sep 17 00:00:00 2001
+From: skoruppa <skoruppa@gmail.com>
+Date: Fri, 25 Dec 2026 15:26:39 +0100
+Subject: [PATCH] fix(progress): read back the completion bar saved with a
+ progress row
+
+The bar of the progress source was written with the row but never read, so a
+playback stopped between 90% and that bar turned into a finished one on the next
+read. A synced copy of the same release keeps it too.
+---
+ .../com/nuvio/tv/data/local/WatchProgressPreferences.kt    | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/com/nuvio/tv/data/local/WatchProgressPreferences.kt b/app/src/main/java/com/nuvio/tv/data/local/WatchProgressPreferences.kt
+index 22799f7fd8..c8b6db0882 100644
+--- a/app/src/main/java/com/nuvio/tv/data/local/WatchProgressPreferences.kt
++++ b/app/src/main/java/com/nuvio/tv/data/local/WatchProgressPreferences.kt
+@@ -796,7 +796,9 @@ class WatchProgressPreferences @Inject constructor(
+             backdrop = existing.backdrop ?: remote.backdrop,
+             logo = existing.logo ?: remote.logo,
+             episodeTitle = existing.episodeTitle ?: remote.episodeTitle,
+-            addonBaseUrl = remote.addonBaseUrl ?: existing.addonBaseUrl
++            addonBaseUrl = remote.addonBaseUrl ?: existing.addonBaseUrl,
++            completionThresholdOverride = remote.completionThresholdOverride
++                ?: existing.completionThresholdOverride.takeIf { existing.duration == remote.duration }
+         )
+     }
+ 
+@@ -858,7 +860,8 @@ class WatchProgressPreferences @Inject constructor(
+             traktPlaybackId = obj.getLong("traktPlaybackId", "trakt_playback_id"),
+             traktMovieId = obj.getInt("traktMovieId", "trakt_movie_id"),
+             traktShowId = obj.getInt("traktShowId", "trakt_show_id"),
+-            traktEpisodeId = obj.getInt("traktEpisodeId", "trakt_episode_id")
++            traktEpisodeId = obj.getInt("traktEpisodeId", "trakt_episode_id"),
++            completionThresholdOverride = obj.getFloat("completionThresholdOverride", "completion_threshold_override")
+         )
+     }
+ 
+-- 
+2.43.0
+

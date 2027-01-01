@@ -36,7 +36,7 @@ jobs:
 
           for pr in "${PRS[@]}"; do
             echo "=== Trying PR #${pr} ==="
-            if curl -fsSL "https://github.com/NuvioMedia/NuvioTV/pull/${pr}.patch" -o "/tmp/pr-${pr}.patch"; then
+            if cp "patches/upstream/${pr}.patch" "/tmp/pr-${pr}.patch"; then
               if git am --3way "/tmp/pr-${pr}.patch"; then
                 echo "OK: PR #${pr} applied"
                 applied="${applied} #${pr}"
