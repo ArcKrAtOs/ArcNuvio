@@ -1,0 +1,41 @@
+From a17aa85da5bd5956a6442bf660a8701d6f886a64 Mon Sep 17 00:00:00 2001
+From: skoruppa <skoruppa@gmail.com>
+Date: Sun, 27 Dec 2026 20:24:55 +0100
+Subject: [PATCH] fix(mdblist): show stored ratings with the first details
+ frame
+
+The first frame only looked in the memory cache, which expires after 30 minutes. The ratings stored for 12 hours were found right after it, so the ratings row was still inserted late and moved the synopsis.
+---
+ .../java/com/nuvio/tv/data/mdblist/MdbListRatingsDiskCache.kt  | 3 +++
+ .../java/com/nuvio/tv/data/mdblist/MdbListRatingsLoader.kt     | 1 +
+ 2 files changed, 4 insertions(+)
+
+diff --git a/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsDiskCache.kt b/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsDiskCache.kt
+index f8bc8613e6..b39a1210ca 100644
+--- a/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsDiskCache.kt
++++ b/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsDiskCache.kt
+@@ -67,6 +67,9 @@ internal class MdbListRatingsDiskCache(
+         return entry.ratings
+     }
+ 
++    fun getLoaded(key: String): MDBListRatings? =
++        entries[key]?.takeIf { now() - it.storedAtMs <= TTL_MS }?.ratings
++
+     fun put(key: String, ratings: MDBListRatings) {
+         entries[key] = Entry(ratings, now())
+         scheduleSave()
+diff --git a/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsLoader.kt b/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsLoader.kt
+index 142eeca530..f7e8a1a26b 100644
+--- a/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsLoader.kt
++++ b/app/src/main/java/com/nuvio/tv/data/mdblist/MdbListRatingsLoader.kt
+@@ -87,6 +87,7 @@ internal class MdbListRatingsLoader(
+         }
+         val key = RequestKey(mediaProvider, mediaType, mediaId, credential)
+         return synchronized(lock) { cache[key]?.takeIf { it.expiresAtMs > now() }?.ratings }
++            ?: diskCache?.getLoaded("$mediaProvider:$mediaType:$mediaId")
+     }
+ 
+     suspend fun getRatings(
+-- 
+2.43.0
+
