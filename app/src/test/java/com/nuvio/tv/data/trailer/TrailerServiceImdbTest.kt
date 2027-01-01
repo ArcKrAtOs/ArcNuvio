@@ -31,7 +31,7 @@ class TrailerServiceImdbTest {
     private val clock = Clock.fixed(Instant.ofEpochMilli(1_800_000_000_000L), ZoneOffset.UTC)
     private fun service(useTrailers: Boolean = true) = TrailerService(
         mockk<TrailerApi>(relaxed = true), api, extractor,
-        mockk<TmdbSettingsDataStore> { every { settings } returns MutableStateFlow(TmdbSettings(useTrailers = useTrailers)) },
+        mockk<TmdbSettingsDataStore> { every { settings } returns MutableStateFlow(TmdbSettings(enabled = true, useTrailers = useTrailers)) },
         tmdb, imdb, mockk<TrailerSettingsDataStore> { every { settings } returns preferences }, clock
     )
 
