@@ -1,2 +1,3 @@
 <!-- Notes for the next release: one "- " bullet per change. Replace the old bullets each time. -->
-- **Phone pages security:** collection buttons now escape values safely, and oversized requests are refused.
+- **Trailers:** with TMDB Enrichment off, the app no longer searches TMDB for trailers.
+- **Metadata:** clearing the cache while details are loading no longer disturbs the new request.

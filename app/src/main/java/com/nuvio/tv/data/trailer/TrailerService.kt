@@ -118,7 +118,7 @@ class TrailerService(
         val provider = try { trailerSettingsDataStore.settings.first().source }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { TrailerSource.YOUTUBE }
-        val useYouTube = settings?.useTrailers == true || ignoreUseTrailersGate
+        val useYouTube = (settings?.enabled == true && settings.useTrailers) || ignoreUseTrailersGate
         if (!useYouTube && provider != TrailerSource.IMDB) return@withContext TrailerLookupResult.DEFINITE_MISS
 
         val rawId = tmdbId?.removePrefix("tmdb:")?.removePrefix("movie:")?.removePrefix("series:")
@@ -292,7 +292,7 @@ class TrailerService(
         // Read settings once and use for both the "Disable Trailers" gate and
         // the trailer language. See #1647 for the gate rationale.
         val tmdbSettings = runCatching { tmdbSettingsDataStore.settings.first() }.getOrNull()
-        if (tmdbSettings?.useTrailers != true) {
+        if (tmdbSettings?.enabled != true || !tmdbSettings.useTrailers) {
             return@withContext null
         }
         val mediaType = normalizeTmdbMediaType(type)

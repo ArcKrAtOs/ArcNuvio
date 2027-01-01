@@ -265,7 +265,7 @@ class TrailerLinkExpiryTest {
         }
         val imdb = relaxedImdbResolver()
         val tmdbSettingsDataStore = mockk<TmdbSettingsDataStore> {
-            every { settings } returns MutableStateFlow(TmdbSettings(language = "en", useTrailers = true))
+            every { settings } returns MutableStateFlow(TmdbSettings(enabled = true, language = "en", useTrailers = true))
         }
         val trailerSettingsDataStore = mockk<TrailerSettingsDataStore> {
             every { settings } returns MutableStateFlow(TrailerSettings(source = source))

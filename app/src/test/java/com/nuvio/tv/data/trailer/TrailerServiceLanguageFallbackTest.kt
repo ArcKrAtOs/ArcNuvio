@@ -48,7 +48,7 @@ class TrailerServiceLanguageFallbackTest {
         tmdbApi = tmdbApi,
         inAppYouTubeExtractor = extractor,
         tmdbSettingsDataStore = mockk<TmdbSettingsDataStore> {
-            every { settings } returns MutableStateFlow(TmdbSettings(language = language, useTrailers = true))
+            every { settings } returns MutableStateFlow(TmdbSettings(enabled = true, language = language, useTrailers = true))
         },
         tmdbService = tmdb,
         imdbTrailerResolver = imdb,
