@@ -43,7 +43,7 @@ class TrailerServiceYouTubeRefusedTest {
     private val extractor = mockk<InAppYouTubeExtractor>()
     private val imdb = relaxedImdbResolver()
     private val tmdb = mockk<TmdbService> { every { apiKey() } returns "tmdb-key" }
-    private val tmdbSettings = MutableStateFlow(TmdbSettings(language = "en", useTrailers = true))
+    private val tmdbSettings = MutableStateFlow(TmdbSettings(enabled = true, language = "en", useTrailers = true))
     private val trailerSettings = MutableStateFlow(TrailerSettings())
     private val service = TrailerService(
         trailerApi = mockk<TrailerApi>(relaxed = true),
