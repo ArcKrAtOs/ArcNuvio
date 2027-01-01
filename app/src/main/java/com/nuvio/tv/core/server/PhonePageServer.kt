@@ -10,6 +10,12 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 
+/** Far above any form or pasted config these pages take. */
+internal const val MAX_PHONE_BODY_BYTES = 5 * 1024 * 1024
+
+/** The body size a phone declared, or null when it is missing, empty or too large to allocate. */
+internal fun phoneBodyLength(header: String?): Int? = header?.toIntOrNull()?.takeIf { it in 1..MAX_PHONE_BODY_BYTES }
+
 /**
  * Base of the phone pages opened from a QR code. The QR link carries a long key; someone typing the address enters
  * the six-digit code from the TV instead. Either one sets a cookie, which every later request needs.

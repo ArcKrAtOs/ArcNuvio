@@ -113,8 +113,7 @@ class DebridFormatterConfigServer(
         )
 
     private fun readUtf8Body(session: IHTTPSession): String {
-        val length = session.headers["content-length"]?.toIntOrNull() ?: return ""
-        if (length <= 0) return ""
+        val length = phoneBodyLength(session.headers["content-length"]) ?: return ""
         val buffer = ByteArray(length)
         var offset = 0
         while (offset < length) {
