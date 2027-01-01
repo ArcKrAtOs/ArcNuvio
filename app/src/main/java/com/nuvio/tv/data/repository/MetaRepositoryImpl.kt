@@ -252,6 +252,12 @@ class MetaRepositoryImpl @Inject constructor(
         return putIfAbsent(key, made)?.also { made.cancel() } ?: made
     }
 
+    /** Called from inside a shared lookup: clearCache() may have let a new one take over [key]. */
+    private suspend fun <T> ConcurrentHashMap<String, Deferred<T>>.removeOwn(key: String) {
+        val own = currentCoroutineContext()[Job]
+        computeIfPresent(key) { _, current -> current.takeIf { it !== own } }
+    }
+
     private fun noteJoined(lookup: Deferred<*>, caller: String) {
         if (isBackgroundMetaCaller(caller) || lookup.isCompleted) return
         joinedLookups.update { it + lookup }
@@ -428,7 +434,7 @@ class MetaRepositoryImpl @Inject constructor(
                     Log.w(TAG, "getMeta failed for $url: ${e.message}".redactLinksForLog())
                     SingleMetaFetch(null, null)
                 } finally {
-                    inFlightMeta.remove(cacheKey)
+                    inFlightMeta.removeOwn(cacheKey)
                 }
             }
         }
@@ -772,7 +778,7 @@ class MetaRepositoryImpl @Inject constructor(
                         allAttemptsMissing = allAttemptsMissing
                     )
                 } finally {
-                    inFlightAddonMeta.remove(flightKey)
+                    inFlightAddonMeta.removeOwn(flightKey)
                 }
             }.also { created = it }
         }
@@ -820,7 +826,7 @@ class MetaRepositoryImpl @Inject constructor(
                     }
                     joined.copy(othersAsked = true).also { addonMetaCache[cacheKey] = it }
                 } finally {
-                    inFlightWholeMeta.remove(cacheKey)
+                    inFlightWholeMeta.removeOwn(cacheKey)
                 }
             }
         }
@@ -1020,7 +1026,7 @@ class MetaRepositoryImpl @Inject constructor(
                     Log.w(TAG, "Primary meta fetch failed for $url: ${e.message}".redactLinksForLog())
                     null
                 } finally {
-                    inFlightPrimaryMeta.remove(cacheKey)
+                    inFlightPrimaryMeta.removeOwn(cacheKey)
                 }
             }.also { created = it }
         }
