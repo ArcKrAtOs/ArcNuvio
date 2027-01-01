@@ -16,7 +16,7 @@
   <a href="#support-and-contact"><b>Support</b></a>
 </p>
 
-**ArcNuvio** is a custom build based on [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (by `ysosrs123`) and [NuvioTV](https://github.com/NuvioMedia/NuvioTV), adding **Usenet Live Monitor**, the **Modern Player HUD**, curated upstream fixes/features from MONuvio, and side-by-side installation (`com.nuvio.tv.arcnuvio`) with automatic in-app updates from this repository.
+**ArcNuvio** is a custom build based on [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (by `ysosrs123`) and [NuvioTV](https://github.com/NuvioMedia/NuvioTV), adding **Usenet Live Monitor**, the **Modern Player HUD**, curated upstream fixes/features from MONuvio, and side-by-side installation (`com.nuvio.tv.arcnuvio`) with automatic in-app updates from this repository. Releases carry the Nuvio Arc version they build on (currently **1.2.0-arc.10.2**), followed by an ArcNuvio revision number.
 
 ArcNuvio is a media player. It doesn't host, provide or link to any content. You add your own sources, and you're responsible for making sure you're allowed to play what you add. See the [disclaimer](#disclaimer).
 
@@ -164,7 +164,7 @@ Nuvio Arc is completely free, and I don't take donations. It's built on Nuvio, s
 
 This is a modified version of [NuvioTV](https://github.com/NuvioMedia/NuvioTV), changed by ysosrs123
 from July 2026 onwards. Every change is in this repository's history on top of the official release
-it builds on (currently 1.2.0-beta.10). It is licensed under the
+it builds on (currently 1.2.0-beta.10, through Nuvio Arc 1.2.0-arc.10.2). It is licensed under the
 [GNU General Public License v3.0](./LICENSE), the same as NuvioTV. All upstream copyright notices,
 licence headers and author attributions are kept. Full credit to the NuvioTV maintainers and contributors.
 
