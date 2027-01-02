@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_status_title">Service status</string>
+    <string name="service_status_sub">Nuvio, TorBox, AIOMetadata, AIOStreams and your Usenet sources, live</string>
+    <string name="service_status_loading">Loading…</string>
+    <string name="service_status_unavailable">Status information is not available right now</string>
+    <string name="service_status_up">Up</string>
+    <string name="service_status_down">Down</string>
+    <string name="service_status_degraded">Degraded</string>
+    <string name="service_status_recovering">Recovering</string>
+    <string name="service_status_maintenance">Maintenance</string>
+    <string name="service_status_unknown">Unknown</string>
+    <string name="service_status_for">%1$s for %2$s</string>
+    <string name="service_status_checked">checked %1$s ago</string>
+    <string name="service_status_last_check">What the last check did</string>
+    <string name="service_status_decides">decides this service\'s state</string>
+    <string name="service_status_uptime">Uptime</string>
+    <string name="service_status_1h">1 hour</string>
+    <string name="service_status_12h">12 hours</string>
+    <string name="service_status_24h">24 hours</string>
+    <string name="service_status_7d">7 days</string>
+    <string name="service_status_30d">30 days</string>
+    <string name="service_status_days_ago">%1$d days ago</string>
+    <string name="service_status_today">Today</string>
+    <string name="service_status_source">Source: IbbyLabs Uptime Tracker (not run by Nuvio) · ★ your add-on</string>
+    <string name="service_status_not_monitored">The status page does not monitor this source</string>
+    <string name="service_status_this_device">This device, just now</string>
+</resources>

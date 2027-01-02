@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_status_title">حالة الخدمات</string>
+    <string name="service_status_sub">Nuvio و TorBox و AIOMetadata و AIOStreams ومصادر Usenet مباشرة</string>
+    <string name="service_status_loading">جارٍ التحميل…</string>
+    <string name="service_status_unavailable">المعلومات غير متوفرة حاليًا</string>
+    <string name="service_status_up">تعمل</string>
+    <string name="service_status_down">متوقفة</string>
+    <string name="service_status_degraded">متدهورة</string>
+    <string name="service_status_recovering">تتعافى</string>
+    <string name="service_status_maintenance">صيانة</string>
+    <string name="service_status_unknown">غير معروفة</string>
+    <string name="service_status_for">%1$s منذ %2$s</string>
+    <string name="service_status_checked">آخر فحص قبل %1$s</string>
+    <string name="service_status_last_check">نتيجة آخر فحص</string>
+    <string name="service_status_decides">تحدد حالة الخدمة</string>
+    <string name="service_status_uptime">مدة التشغيل</string>
+    <string name="service_status_1h">ساعة</string>
+    <string name="service_status_12h">12 ساعة</string>
+    <string name="service_status_24h">24 ساعة</string>
+    <string name="service_status_7d">7 أيام</string>
+    <string name="service_status_30d">30 يومًا</string>
+    <string name="service_status_days_ago">قبل %1$d يومًا</string>
+    <string name="service_status_today">اليوم</string>
+    <string name="service_status_source">المصدر: IbbyLabs Uptime Tracker (ليس تابعًا لـ Nuvio) · ★ إضافتك</string>
+    <string name="service_status_not_monitored">صفحة الحالة لا تراقب هذا المصدر</string>
+    <string name="service_status_this_device">هذا الجهاز، الآن</string>
+</resources>
