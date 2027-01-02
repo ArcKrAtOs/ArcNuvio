@@ -37,16 +37,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
+import com.nuvio.tv.ui.light.ClickableSurfaceDefaults
+import com.nuvio.tv.ui.light.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.PageDialog
 import com.nuvio.tv.core.status.DeviceCheck
 import com.nuvio.tv.core.status.SERVICE_STATUS_URL
 import com.nuvio.tv.core.status.StatusFeed
@@ -219,7 +219,12 @@ private fun ServiceStatusDialog(onDismiss: () -> Unit, viewModel: ServiceStatusV
             delay(60_000)
         }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // A page of reading text keeps the box's own size.
+    PageDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        followsScale = false
+    ) {
         Box(modifier = Modifier.fillMaxSize().background(PageColor).padding(horizontal = 40.dp, vertical = 24.dp)) {
             if (state.services.isEmpty()) {
                 Text(
