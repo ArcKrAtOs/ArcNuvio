@@ -105,6 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,6 +168,8 @@ internal enum class SeasonSelectionMode {
     fun afterEpisodeWatchedChange(): SeasonSelectionMode =
         if (this == ENTRY_EPISODE) FOLLOW_PROGRESS else this
 }
+
+private const val SLOW_META_FALLBACK_MS = 6_000L
 
 @HiltViewModel
 class MetaDetailsViewModel @Inject constructor(
@@ -1404,12 +1407,35 @@ class MetaDetailsViewModel @Inject constructor(
             }
             val preferExternal = layoutPreferenceDataStore.preferExternalMetaAddonDetail.first()
 
+            // A slow meta add-on must not leave the page on its skeleton: after a wait, show TMDB's
+            // data and let the add-on's answer replace it whenever it arrives.
+            var fallbackStarted = false
+            val slowAddonFallback = if (isServerItem) null else launch {
+                delay(SLOW_META_FALLBACK_MS)
+                if (_uiState.value.meta == null) {
+                    fallbackStarted = true
+                    tryApplyTmdbFallbackMeta(metaLookupId)
+                }
+            }
+            suspend fun applyAddonMeta(meta: Meta) {
+                if (slowAddonFallback?.isActive == true) {
+                    slowAddonFallback.cancelAndJoin()
+                    tmdbEpisodesLoading = false
+                }
+                applyMetaWithEnrichment(meta)
+            }
+            // The add-on failed: keep or finish the TMDB page if the wait already began it, else fetch it now.
+            suspend fun showTmdbAfterError(): Boolean {
+                if (fallbackStarted) slowAddonFallback?.join() else slowAddonFallback?.cancel()
+                return _uiState.value.meta != null || tryApplyTmdbFallbackMeta(metaLookupId)
+            }
+
             if (preferExternal) {
                 // 1) Try meta addons first
                 metaRepository.getMetaFromAllAddons(type = itemType, id = metaLookupId).flowOn(MetaCaller(TITLE_PAGE_META_CALLER)).collect { result ->
                     when (result) {
                         is NetworkResult.Success -> {
-                            applyMetaWithEnrichment(result.data)
+                            applyAddonMeta(result.data)
                             joinMissingParts(result.data, metaLookupId)
                         }
                         is NetworkResult.Error -> {
@@ -1424,17 +1450,15 @@ class MetaDetailsViewModel @Inject constructor(
                             }
 
                             if (preferredMeta != null) {
-                                applyMetaWithEnrichment(preferredMeta)
-                            } else if (tryApplyTmdbFallbackMeta(metaLookupId)) {
-                                Unit
-                            } else {
+                                applyAddonMeta(preferredMeta)
+                            } else if (!showTmdbAfterError()) {
                                 val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
                                 _uiState.update { it.copy(isLoading = false, error = errorMsg) }
                                 retryWhenAddonsChange()
                             }
                         }
                         NetworkResult.Loading -> {
-                            _uiState.update { it.copy(isLoading = true) }
+                            _uiState.update { it.copy(isLoading = it.meta == null) }
                         }
                     }
                 }
@@ -1469,11 +1493,11 @@ class MetaDetailsViewModel @Inject constructor(
                             }
                         } else null
                         if (needsMore) {
-                            applyMetaWithEnrichment(preferredMeta)
+                            applyAddonMeta(preferredMeta)
                             joinMissingParts(preferredMeta, metaLookupId, episodeLookup?.await())
                             return@coroutineScope
                         }
-                        applyMetaWithEnrichment(preferredMeta)
+                        applyAddonMeta(preferredMeta)
                         episodeLookup?.await()?.let { withEpisodes ->
                             val shown = _uiState.value.meta
                             if (shown != null && shown.id == preferredMeta.id && !shown.hasNumberedEpisodes()) {
@@ -1487,18 +1511,18 @@ class MetaDetailsViewModel @Inject constructor(
                     metaRepository.getMetaFromAllAddons(type = itemType, id = metaLookupId).flowOn(MetaCaller(TITLE_PAGE_META_CALLER)).collect { result ->
                         when (result) {
                             is NetworkResult.Success -> {
-                                applyMetaWithEnrichment(result.data)
+                                applyAddonMeta(result.data)
                                 joinMissingParts(result.data, metaLookupId)
                             }
                             is NetworkResult.Error -> {
-                                if (!tryApplyTmdbFallbackMeta(metaLookupId)) {
+                                if (!showTmdbAfterError()) {
                                     val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
                                     _uiState.update { it.copy(isLoading = false, error = errorMsg) }
                                     retryWhenAddonsChange()
                                 }
                             }
                             NetworkResult.Loading -> {
-                                _uiState.update { it.copy(isLoading = true) }
+                                _uiState.update { it.copy(isLoading = it.meta == null) }
                             }
                         }
                     }

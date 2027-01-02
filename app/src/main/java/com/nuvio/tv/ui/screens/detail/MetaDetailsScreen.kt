@@ -3747,6 +3747,7 @@ private fun MetaDetailsContent(
                         }
                         val hasItemsBelow = people.networks.isNotEmpty() || people.companies.isNotEmpty() || (shouldSplitCollection && collection.isNotEmpty())
                         val peopleDownFocusRequester = when {
+                            shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
                             shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
                             shouldShowCommentsSection && commentState.value.comments.isNotEmpty() -> commentsRowEntryFocusRequester
                             else -> null
@@ -3920,6 +3921,11 @@ private fun MetaDetailsContent(
                                 }
                             } else {
                                 aboveCastFocusRequester
+                            },
+                            downFocusRequester = when {
+                                shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
+                                shouldShowCommentsSection && commentState.value.comments.isNotEmpty() -> commentsRowEntryFocusRequester
+                                else -> null
                             },
                             sectionFocusRequester = collectionSectionFocusRequester,
                             restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,

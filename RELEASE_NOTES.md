@@ -1,5 +1,3 @@
 <!-- Notes for the next release: one "- " bullet per change. Replace the old bullets each time. -->
-- **Subtitles:** colour and opacity now apply to image (PGS) subtitles, and enlarged lines no longer overlap.
-- **Subtitles:** stray tags such as <b> are no longer shown as text.
-- **Trailers:** auto-generated captions appear one sentence at a time.
-- **Home:** See All and loading tiles match the size of the cards next to them.
+- **Details:** when a meta add-on is slow, TMDB details show after a few seconds and the add-on's replace them when they arrive.
+- **Details:** pressing Down from the cast no longer skips the collection row.
