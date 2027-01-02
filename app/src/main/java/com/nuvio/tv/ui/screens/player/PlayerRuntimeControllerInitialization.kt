@@ -1634,6 +1634,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 audioDelayUsProvider = audioDelayUs::get,
                 shouldNormalizeCuePositionProvider = { true },
                 presentCue = { presentSubtitleCue(it) },
+                separateCues = { subtitlePresentation.separateBitmapCues(it) },
                 shouldStripSdhProvider = {
                     currentPlayerSettingsForReport.subtitleStyle.effectiveStripSdh
                 },
@@ -4109,6 +4110,7 @@ private class SubtitleOffsetRenderersFactory(
     private val audioDelayUsProvider: () -> Long,
     private val shouldNormalizeCuePositionProvider: () -> Boolean,
     private val presentCue: (Cue) -> Cue,
+    private val separateCues: (List<Cue>) -> List<Cue>,
     private val shouldStripSdhProvider: () -> Boolean,
     private val isBuiltInSubtitleProvider: () -> Boolean,
     private val subtitleTrackKeyProvider: () -> Any? = { null },
@@ -4443,6 +4445,7 @@ private class SubtitleOffsetRenderersFactory(
             delegate = SdhFilteringTextOutput(CueTrackingTextOutput(output, onCuesShown), shouldStripSdhProvider),
             shouldNormalizeCuePositionProvider = shouldNormalizeCuePositionProvider,
             presentCue = presentCue,
+            separateCues = separateCues,
             isBuiltInSubtitleProvider = isBuiltInSubtitleProvider,
             subtitleTrackKeyProvider = subtitleTrackKeyProvider,
             isSidecarAddonSubtitleActiveProvider = isSidecarAddonSubtitleActiveProvider,
@@ -4499,6 +4502,7 @@ private class CueNormalizingTextOutput(
     private val delegate: TextOutput,
     private val shouldNormalizeCuePositionProvider: () -> Boolean,
     private val presentCue: (Cue) -> Cue,
+    private val separateCues: (List<Cue>) -> List<Cue>,
     private val isBuiltInSubtitleProvider: () -> Boolean,
     private val subtitleTrackKeyProvider: () -> Any?,
     private val isSidecarAddonSubtitleActiveProvider: () -> Boolean,
@@ -4536,7 +4540,7 @@ private class CueNormalizingTextOutput(
             }
         }
         val processedCues = modifiedList ?: cues
-        val mergedCues = PlayerSubtitleUtils.mergeOverlappingCues(processedCues)
+        val mergedCues = separateCues(PlayerSubtitleUtils.mergeOverlappingCues(processedCues))
         delegate.onCues(CueGroup(mergedCues, cueGroup.presentationTimeUs))
     }
 
@@ -4567,7 +4571,7 @@ private class CueNormalizingTextOutput(
             }
         }
         val processedCues = modifiedList ?: cues
-        val mergedCues = PlayerSubtitleUtils.mergeOverlappingCues(processedCues)
+        val mergedCues = separateCues(PlayerSubtitleUtils.mergeOverlappingCues(processedCues))
         delegate.onCues(mergedCues)
     }
 

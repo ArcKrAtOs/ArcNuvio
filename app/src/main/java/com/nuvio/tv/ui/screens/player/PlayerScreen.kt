@@ -3667,7 +3667,8 @@ internal fun ExoPlayerSurface(
     LaunchedEffect(playerView, subtitleStyle, subtitleLiftPx, dimAssOnHdr) {
         playerView.applySubtitleStyleIfNeeded(subtitleStyle, liftPx = subtitleLiftPx, dimAssOnHdr = dimAssOnHdr)
         if (!controller.isSidecarAddonSubtitleActive()) {
-            val cues = player.currentCues.cues.map { controller.presentSubtitleCue(it) }
+            val cues = controller.subtitlePresentation.separateBitmapCues(
+                player.currentCues.cues.map { controller.presentSubtitleCue(it) })
             val subView = playerView.subtitleView
             if (subView != null) {
                 val hasBitmapCue = cues.any { it.bitmap != null }

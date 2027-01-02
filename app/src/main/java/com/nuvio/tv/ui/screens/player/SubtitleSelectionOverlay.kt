@@ -425,7 +425,7 @@ internal fun SubtitleSelectionOverlay(
                 val codec = sessionInternalTracks.getOrNull(selectedInternalIndex)?.codec.orEmpty().lowercase(java.util.Locale.US)
                 val bitmapTrack = selectedAddonSubtitle == null && isBitmapSubtitleCodec(codec)
                 if (bitmapTrack) {
-                    Text(stringResource(if (isUsingMpv) R.string.subtitle_bitmap_mpv_note else R.string.subtitle_bitmap_style_note), style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(if (isUsingMpv) R.string.subtitle_bitmap_mpv_note else R.string.subtitle_bitmap_tint_note), style = MaterialTheme.typography.bodySmall,
                         color = playerPanelGrey(Color.White.copy(alpha = .7f)), modifier = Modifier.padding(bottom = 8.dp))
                 }
                 val dual = aiSubtitles.second != SecondSubtitleChoice.Off
@@ -824,6 +824,8 @@ private fun SubtitleStyleRail(
                         )
                     }
                 }
+            }
+            if (!bitmapTrack || bitmapScaleAvailable) {
                 item {
                     OverlaySectionCard(
                         title = if (isEditingHdrStyle) {
@@ -874,6 +876,8 @@ private fun SubtitleStyleRail(
                         )
                     }
                 }
+            }
+            if (!bitmapTrack) {
                 if (isEditingHdrStyle) {
                     item {
                         OverlaySectionCard(
