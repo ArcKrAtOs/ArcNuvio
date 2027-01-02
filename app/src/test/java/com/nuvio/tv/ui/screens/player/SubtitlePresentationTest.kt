@@ -65,6 +65,27 @@ class SubtitlePresentationTest {
         assertEquals(.6f, restyled.size, .00001f)
     }
 
+    @Test fun `a colour recolours the light fill and keeps black outlines and alpha`() {
+        val yellow = 0xFFFFFF00.toInt()
+        assertEquals(0xFFFFFF00.toInt(), tintSubtitlePixel(0xFFC8C8C8.toInt(), yellow))
+        assertEquals(0xFF000000.toInt(), tintSubtitlePixel(0xFF000000.toInt(), yellow))
+        assertEquals(0x80FFFF00.toInt(), tintSubtitlePixel(0x80FFFFFF.toInt(), yellow))
+        assertEquals(0x7FFFFFFF, tintSubtitlePixel(-1, 0x7FFFFFFF))
+        assertEquals(0x12345678, tintSubtitlePixel(0x12345678, -1))
+    }
+
+    @Test fun `image lines that scaling made overlap are pushed apart`() {
+        val authored = listOf(0.70f to 0.75f, 0.76f to 0.81f)
+        val tops = separatedBitmapLines(authored, listOf(0.68f to 0.78f, 0.74f to 0.84f))
+        assertEquals(0.64f, tops[0]!!, .00001f)
+        assertNull(tops[1])
+        val top = separatedBitmapLines(listOf(0f to .05f, .06f to .11f), listOf(0f to .1f, .04f to .14f))
+        assertNull(top[0])
+        assertEquals(.1f, top[1]!!, .00001f)
+        val stacked = listOf(0.70f to 0.80f, 0.75f to 0.85f)
+        assertEquals(listOf(null, null), separatedBitmapLines(stacked, stacked))
+    }
+
     @Test fun `text cues keep italic bold and underline but not authored fonts or sizes`() {
         for (span in listOf(StyleSpan(Typeface.ITALIC), StyleSpan(Typeface.BOLD), StyleSpan(Typeface.BOLD_ITALIC),
             UnderlineSpan(), StrikethroughSpan(), ForegroundColorSpan(0))) {

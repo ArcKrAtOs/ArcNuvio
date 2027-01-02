@@ -5,7 +5,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.theme.NuvioComponents
 import com.nuvio.tv.ui.v2.appearance.LocalUiScaleDecision
 import com.nuvio.tv.ui.v2.scale.UiScaleDecision
@@ -26,6 +28,18 @@ data class PosterCardStyle(
 ) {
     val aspectRatio: Float
         get() = width.value / height.value
+
+    fun rowCardSize(shape: PosterShape, globalLandscape: Boolean): DpSize =
+        contentCardBaseSize(if (globalLandscape) PosterShape.LANDSCAPE else shape, this)
+
+    fun gridCardHeight(shape: PosterShape, globalLandscape: Boolean): Dp {
+        if (globalLandscape) return height / PosterShape.LANDSCAPE.aspectRatio()
+        return when (shape) {
+            PosterShape.POSTER -> height
+            PosterShape.LANDSCAPE -> width / PosterShape.LANDSCAPE.aspectRatio()
+            PosterShape.SQUARE -> width
+        }
+    }
 }
 
 object PosterCardDefaults {

@@ -4366,6 +4366,7 @@
     <string name="playback_dim_hdr_overlays">Dim controls in HDR</string>
     <string name="playback_dim_hdr_overlays_sub">Softer player controls during HDR, HLG and Dolby Vision playback. Video brightness is unchanged. Subtitles in HDR follow the HDR style in the subtitle settings.</string>
     <string name="subtitle_bitmap_style_note">Image subtitle size is saved separately from text subtitle size. Font, outline and colour are part of the image.</string>
+    <string name="subtitle_bitmap_tint_note">Image subtitle size is saved separately from text subtitle size. Colour and opacity apply to the image; font and outline are part of it.</string>
     <string name="subtitle_bitmap_mpv_note">MPV does not support image subtitle resizing. Use ExoPlayer to adjust image subtitle size independently from text.</string>
     <string name="subtitle_style_image_size">Image subtitle size</string>
     <string name="subtitle_style_ass_size">Styled subtitle size</string>

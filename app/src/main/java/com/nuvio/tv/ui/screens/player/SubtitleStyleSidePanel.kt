@@ -177,7 +177,7 @@ internal fun SubtitleStyleSidePanel(
         }
 
         if (bitmapTrack) Text(
-            stringResource(if (bitmapScaleAvailable) R.string.subtitle_bitmap_style_note else R.string.subtitle_bitmap_mpv_note),
+            stringResource(if (bitmapScaleAvailable) R.string.subtitle_bitmap_tint_note else R.string.subtitle_bitmap_mpv_note),
             color = playerPanelGrey(Color.White.copy(alpha = .7f))
         )
         if (assTrack) Text(stringResource(R.string.subtitle_ass_style_note), color = playerPanelGrey(Color.White.copy(alpha = .7f)))
@@ -236,7 +236,7 @@ internal fun SubtitleStyleSidePanel(
                 }
             }
 
-            if (!bitmapTrack) {
+            if (!bitmapTrack || bitmapScaleAvailable) {
                 Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                     SubtitleStyleSection(
                         title = if (isEditingHdrStyle) {
@@ -290,30 +290,32 @@ internal fun SubtitleStyleSidePanel(
                             }
                         }
                     }
-                    val outlineSize = subtitleStyle.effectiveOutlineSize
-                    SubtitleStyleSection(
-                        title = stringResource(R.string.subtitle_style_outline),
-                        centerContent = false,
-                        modifier = assDim
-                            .width(StyleCardWidth)
-                            .height(StyleCardHeight)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SubtitleAppearanceButton(subtitleOutlineSizeName(outlineSize), {
-                                onEvent(PlayerEvent.OnSetSubtitleOutlineSize(outlineSize.next()))
-                            })
-                            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-                                items(SubtitleOutlineColors) { color ->
-                                    SubtitleStyleColorChip(
-                                        color = color.copy(alpha = if (outlineSize != SubtitleOutlineSize.OFF) 1f else 0.35f),
-                                        isSelected = subtitleStyle.outlineColor == color.toArgb(),
-                                        onClick = {
-                                            if (outlineSize == SubtitleOutlineSize.OFF) {
-                                                onEvent(PlayerEvent.OnSetSubtitleOutlineSize(SubtitleOutlineSize.NORMAL))
+                    if (!bitmapTrack) {
+                        val outlineSize = subtitleStyle.effectiveOutlineSize
+                        SubtitleStyleSection(
+                            title = stringResource(R.string.subtitle_style_outline),
+                            centerContent = false,
+                            modifier = assDim
+                                .width(StyleCardWidth)
+                                .height(StyleCardHeight)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SubtitleAppearanceButton(subtitleOutlineSizeName(outlineSize), {
+                                    onEvent(PlayerEvent.OnSetSubtitleOutlineSize(outlineSize.next()))
+                                })
+                                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                                    items(SubtitleOutlineColors) { color ->
+                                        SubtitleStyleColorChip(
+                                            color = color.copy(alpha = if (outlineSize != SubtitleOutlineSize.OFF) 1f else 0.35f),
+                                            isSelected = subtitleStyle.outlineColor == color.toArgb(),
+                                            onClick = {
+                                                if (outlineSize == SubtitleOutlineSize.OFF) {
+                                                    onEvent(PlayerEvent.OnSetSubtitleOutlineSize(SubtitleOutlineSize.NORMAL))
+                                                }
+                                                onEvent(PlayerEvent.OnSetSubtitleOutlineColor(color.toArgb()))
                                             }
-                                            onEvent(PlayerEvent.OnSetSubtitleOutlineColor(color.toArgb()))
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }

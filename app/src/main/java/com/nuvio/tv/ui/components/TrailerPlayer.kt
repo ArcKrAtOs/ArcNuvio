@@ -47,6 +47,7 @@ import com.nuvio.tv.core.player.TrailerColourFix
 import com.nuvio.tv.core.player.TrailerVideoPlane
 import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.data.trailer.TrailerPlaybackFailures
+import com.nuvio.tv.data.trailer.TrailerSubtitleParserFactory
 import com.nuvio.tv.data.trailer.TrailerSubtitleTrack
 import com.nuvio.tv.data.trailer.YouTubeRefusalPolicy
 import com.nuvio.tv.data.trailer.isYouTubeVideoRefusal
@@ -244,6 +245,7 @@ fun TrailerPlayer(
             if (!trailerAudioUrl.isNullOrBlank()) {
                 val mediaSourceFactory = DefaultMediaSourceFactory(YoutubeChunkedDataSourceFactory())
                     .setLoadErrorHandlingPolicy(YouTubeRefusalPolicy())
+                    .setSubtitleParserFactory(TrailerSubtitleParserFactory())
                 val videoSource = mediaSourceFactory.createMediaSource(buildTrailerMediaItem(trailerUrl, subtitle))
                 val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(trailerAudioUrl))
                 player.setMediaSource(MergingMediaSource(videoSource, audioSource))

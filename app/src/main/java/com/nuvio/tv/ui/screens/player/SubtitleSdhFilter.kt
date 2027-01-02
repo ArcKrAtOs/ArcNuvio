@@ -7,6 +7,8 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
 
 internal object SubtitleSdhFilter {
+    // Some uploads escape their markup ("&lt;b&gt;"), so the parser hands the tags over as plain text.
+    private val formattingTags = Regex("</?(?:b|i|u|s|font)(?:\\s[^<>]*)?>", RegexOption.IGNORE_CASE)
     private val squareBrackets = Regex("\\[[^]]*][ \\t]*")
     // ">>" marks a speaker change and ">>>" a topic change in CEA-608 style
     // captions, which YouTube carries into its own caption tracks.
@@ -20,9 +22,10 @@ internal object SubtitleSdhFilter {
     )
     private val labelWords = Regex("[ \\t]+")
 
-    fun filterCues(cues: List<Cue>): List<Cue> = cues.mapNotNull { cue ->
+    /** Formatting tags always go; the SDH rules only apply when [stripSdh] is on. */
+    fun filterCues(cues: List<Cue>, stripSdh: Boolean): List<Cue> = cues.mapNotNull { cue ->
         val text = cue.text?.toString() ?: return@mapNotNull cue
-        val filtered = filterPlainText(text) ?: return@mapNotNull null
+        val filtered = (if (stripSdh) filterPlainText(text) else stripFormattingTags(text)) ?: return@mapNotNull null
         if (filtered == text) cue else cue.buildUpon().setText(keepEdgeSpan(cue.text, filtered)).build()
     }
 
@@ -33,10 +36,12 @@ internal object SubtitleSdhFilter {
         return SpannableString(filtered).apply { setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
     }
 
+    internal fun stripFormattingTags(text: String): String = formattingTags.replace(text, "")
+
     internal fun filterPlainText(text: String): String? {
         // Runs before speakerLabel so that ">> NAME:" loses the chevrons first and
         // is then recognised as a speaker label.
-        var filtered = speakerChevrons.replace(text, "")
+        var filtered = speakerChevrons.replace(stripFormattingTags(text), "")
         val unlabelled = filtered
         filtered = speakerLabel.replace(unlabelled) { match ->
             // The speech can follow on the same line or on the next lines of the cue ("Man:" then "Get down!").
@@ -71,18 +76,14 @@ internal class SdhFilteringTextOutput(
     private val enabled: () -> Boolean
 ) : TextOutput {
     override fun onCues(cueGroup: CueGroup) {
-        if (!enabled()) {
-            delegate.onCues(cueGroup)
-            return
-        }
         delegate.onCues(
-            CueGroup(SubtitleSdhFilter.filterCues(cueGroup.cues), cueGroup.presentationTimeUs)
+            CueGroup(SubtitleSdhFilter.filterCues(cueGroup.cues, enabled()), cueGroup.presentationTimeUs)
         )
     }
 
     @Suppress("DEPRECATION")
     @Deprecated("Uses the deprecated Media3 callback for text outputs.")
     override fun onCues(cues: List<Cue>) {
-        delegate.onCues(if (enabled()) SubtitleSdhFilter.filterCues(cues) else cues)
+        delegate.onCues(SubtitleSdhFilter.filterCues(cues, enabled()))
     }
 }

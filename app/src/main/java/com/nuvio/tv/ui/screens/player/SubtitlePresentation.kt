@@ -96,6 +96,7 @@ internal class SubtitlePresentation {
     }
     private var originalBitmap: Bitmap? = null
     private var dimmedBitmap: Bitmap? = null
+    private var dimmedKey = 0L
 
     @Synchronized
     fun apply(
@@ -168,17 +169,22 @@ internal class SubtitlePresentation {
                     builder.setLine((line - offset).coerceIn(0f, 1f), Cue.LINE_TYPE_FRACTION)
                 }
             }
-            if (dim && bitmap.width.toLong() * bitmap.height <= 4_194_304) {
-                if (originalBitmap !== bitmap) {
+            // The chosen colour and opacity apply to image subtitles too; opaque white keeps the authored colours.
+            val tint = if (dim) style.hdrTextColor else style.textColor
+            if ((dim || tint != OPAQUE_WHITE) && bitmap.width.toLong() * bitmap.height <= 4_194_304) {
+                val key = (tint.toLong() shl 1) or (if (dim) 1L else 0L)
+                if (originalBitmap !== bitmap || dimmedKey != key) {
                     val pixels = IntArray(bitmap.width * bitmap.height)
                     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                     var changed = false
                     for (i in pixels.indices) {
-                        val capped = capSubtitleHighlight(pixels[i])
+                        val tinted = tintSubtitlePixel(pixels[i], tint)
+                        val capped = if (dim) capSubtitleHighlight(tinted) else tinted
                         if (capped != pixels[i]) { pixels[i] = capped; changed = true }
                     }
                     dimmedBitmap = if (changed) Bitmap.createBitmap(pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888) else bitmap
                     originalBitmap = bitmap
+                    dimmedKey = key
                 }
                 if (dimmedBitmap !== bitmap) builder = (builder ?: cue.buildUpon()).setBitmap(requireNotNull(dimmedBitmap))
             }
@@ -190,7 +196,21 @@ internal class SubtitlePresentation {
         return result
     }
 
+    /** Pushes apart image lines that scaling made overlap; lines that overlap as authored stay. */
+    @Synchronized
+    fun separateBitmapCues(cues: List<Cue>): List<Cue> {
+        if (cues.count { it.bitmap != null } < 2) return cues
+        val originals = cues.map { originalOf(it) ?: it }
+        val lines = separatedBitmapLines(originals.map(::bitmapSpan), cues.map(::bitmapSpan))
+        return cues.mapIndexed { i, cue ->
+            val top = lines[i] ?: return@mapIndexed cue
+            cue.buildUpon().setLine(top, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+                .also { remember(it, originals[i]) }
+        }
+    }
+
     private companion object {
+        const val OPAQUE_WHITE = -1
         const val MAX_REMEMBERED = 16
     }
 }
@@ -206,6 +226,61 @@ internal fun PlayerRuntimeController.presentSubtitleCue(cue: Cue): Cue {
         if (ass) null else subtitleEdgeSpan(state.subtitleStyle),
         if (ass) null else subtitleLineHeightSpan(context, state.subtitleStyle)
     )
+}
+
+/**
+ * Recolours one pixel of an image subtitle. For a coloured choice every pixel from half brightness up takes the
+ * full colour and black outlines stay black; white and greys only scale the authored pixel.
+ */
+internal fun tintSubtitlePixel(pixel: Int, tint: Int): Int {
+    if (tint == -1) return pixel
+    val red = pixel shr 16 and 0xFF
+    val green = pixel shr 8 and 0xFF
+    val blue = pixel and 0xFF
+    val tintRed = tint shr 16 and 0xFF
+    val tintGreen = tint shr 8 and 0xFF
+    val tintBlue = tint and 0xFF
+    val alpha = (pixel ushr 24) * (tint ushr 24) / 255
+    val rgb = if (tintRed == tintGreen && tintGreen == tintBlue) {
+        (red * tintRed / 255 shl 16) or (green * tintGreen / 255 shl 8) or (blue * tintBlue / 255)
+    } else {
+        val mask = minOf(255, ((red * 2126 + green * 7152 + blue * 722) / 10_000) * 2)
+        (mask * tintRed / 255 shl 16) or (mask * tintGreen / 255 shl 8) or (mask * tintBlue / 255)
+    }
+    return (alpha shl 24) or rgb
+}
+
+/** Top and bottom of an image cue as fractions of the view, or null when its geometry is not fully given. */
+private fun bitmapSpan(cue: Cue): Pair<Float, Float>? {
+    if (cue.bitmap == null || cue.lineType != Cue.LINE_TYPE_FRACTION ||
+        cue.line == Cue.DIMEN_UNSET || cue.bitmapHeight == Cue.DIMEN_UNSET
+    ) return null
+    val top = when (cue.lineAnchor) {
+        Cue.ANCHOR_TYPE_END -> cue.line - cue.bitmapHeight
+        Cue.ANCHOR_TYPE_MIDDLE -> cue.line - cue.bitmapHeight / 2f
+        else -> cue.line
+    }
+    return top to top + cue.bitmapHeight
+}
+
+/**
+ * New tops for the lines that must move so that no two lines that were apart as [authored] overlap as [shown].
+ * The lowest line keeps its place unless the ones above would leave the screen. Null means "leave as it is".
+ */
+internal fun separatedBitmapLines(authored: List<Pair<Float, Float>?>, shown: List<Pair<Float, Float>?>): List<Float?> {
+    val order = shown.indices.filter { authored[it] != null && shown[it] != null }.sortedBy { authored[it]!!.first }
+    fun apart(upper: Int, lower: Int) = authored[upper]!!.second <= authored[lower]!!.first
+    val tops = shown.map { it?.first }.toMutableList()
+    fun height(i: Int) = shown[i]!!.second - shown[i]!!.first
+    for (n in order.lastIndex - 1 downTo 0) {
+        val i = order[n]
+        for (j in order.drop(n + 1)) if (apart(i, j)) tops[i] = minOf(tops[i]!!, tops[j]!! - height(i))
+    }
+    for ((n, i) in order.withIndex()) {
+        tops[i] = maxOf(tops[i]!!, 0f)
+        for (j in order.take(n)) if (apart(j, i)) tops[i] = maxOf(tops[i]!!, tops[j]!! + height(j))
+    }
+    return shown.indices.map { i -> tops[i]?.takeIf { i in order && it != shown[i]!!.first } }
 }
 
 /** Track labels (including SDH) do not identify the rendering format. */
